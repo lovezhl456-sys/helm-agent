@@ -1,0 +1,32 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>函数管理 · Helm</title><link rel="icon" href="data:,">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("model-ui-theme")||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light")}catch{}</script>
+<link rel="stylesheet" href="./styles.css?v=95f4bce4f1"><link rel="stylesheet" href="./workspace.css?v=03e853d52c"><link rel="stylesheet" href="./authoring.css"><link rel="stylesheet" href="./functions.css?v=2a172a511c"><link rel="stylesheet" href="./asset-debug-dialog.css?v=4c16901599">
+<script defer src="./catalog.js"></script><script defer src="./backend-client.js?v=2881feb0a5"></script><script defer src="./workspace.js?v=1155b436e0"></script>
+<script defer src="./dialog-focus.js?v=f4abbffca2"></script><script defer src="./asset-debug-dialog.js?v=94f65f9f8a"></script><link rel="stylesheet" href="./directory-controls.css?v=011-2"><script defer src="./directory-tree.js?v=33e3506a4a"></script><script defer src="./directory-entry.js?v=b20ab1500c"></script><script defer src="./directory-controls.js?v=a608538987"></script><link rel="stylesheet" href="./resource-impact.css?v=bb3b4a17b3"><script defer src="./resource-impact.js?v=c4a318b1ad"></script><script defer src="./resource-permissions.js?v=8904ab9401"></script>
+<script defer src="./functions.js?v=b208b605e8"></script><link rel="stylesheet" href="./helm-nav.css?v=235d202071"><script defer src="./helm-nav.js?v=73dcc1b87f"></script>
+<link rel="stylesheet" href="./directory-tree.css?v=6fe6fc8778"><link rel="stylesheet" href="./directory-shell.css?v=c3b464bfc3">
+</head>
+<body class="workspace"><a class="skip" href="#content">跳到主要内容</a><header class="ws-header"><a class="ws-brand" href="./workflows.html"><span class="brand-logo" data-glyph="flow"></span><strong>Helm</strong></a><nav aria-label="工作区导航"><a href="./agents.html">Agent</a><a href="./quality.html">质量工作台</a><a href="./workflows.html">工作流管理</a><a href="./logs.html">执行日志</a><a href="./mcp.html">MCP 工具</a><a href="./functions.html" aria-current="page">函数管理</a><a href="./knowledge.html">知识库</a><a href="./apis.html">API 管理</a></nav><button type="button" class="ws-icon theme-button" aria-label="切换主题"></button></header>
+<main class="ws-main" id="content"><div class="page-title"><div><h1>函数管理</h1><p id="runtime" role="status"></p></div><button type="button" class="ws-primary" id="new-function" disabled><span data-glyph="plus"></span>新建函数</button></div>
+<div class="fn-layout"><section class="panel-surface fn-library"><div class="surface-bar"><h2>函数库</h2><span id="count" class="ws-muted"></span></div><label class="fn-search ws-search"><span data-glyph="search"></span><input aria-label="搜索函数" type="search" id="search" placeholder="搜索名称或完整 ID"></label><div id="fn-list"></div></section>
+<section class="panel-surface fn-editor"><div class="surface-bar asset-editor-bar"><h2 id="editor-title">新建函数</h2><div class="asset-editor-actions"><span id="revision" class="ws-muted"></span><button id="open-function-test" class="ws-secondary" type="button" aria-haspopup="dialog" aria-controls="fn-test-dialog" disabled><span data-glyph="play"></span>试算函数</button></div></div>
+<div id="fn-detached" role="status" hidden></div>
+<form class="author-form" id="fn-form"><fieldset id="fn-fields" disabled>
+<details id="generate-panel"><summary>用自然语言生成函数</summary><label>生成模型<select id="fn-model"></select></label><label>函数需求<textarea id="fn-prompt" rows="3" placeholder="例如：根据订单明细，计算可以退款的金额总和"></textarea></label><button class="ws-secondary" type="button" id="generate">生成预览</button>
+<section id="preview" hidden><h3>生成预览</h3><p class="ws-muted">勾选要替换的部分。生成后手动改过的内容默认保留。</p><div id="preview-value"></div>
+<p id="preview-note" role="status"></p><button type="button" class="ws-primary" id="apply-preview">应用到草稿</button>
+<button type="button" class="ws-link" id="dismiss-preview">放弃预览</button></section>
+<button type="button" class="ws-link" id="undo-preview" hidden>撤销刚才的应用</button></details>
+<label>函数名称<input id="fn-name" maxlength="120" required></label>
+<label>Python 源码<textarea class="fn-code" id="fn-code" rows="9" spellcheck="false" required></textarea></label>
+<div class="fn-io"><label>输入定义 · JSON Schema<textarea class="fn-code" id="input-schema" rows="6" spellcheck="false" required></textarea></label><label>输出定义 · JSON Schema<textarea class="fn-code" id="output-schema" rows="6" spellcheck="false" required></textarea></label></div>
+<div class="author-actions"><button class="ws-primary" type="submit">保存草稿</button><button class="ws-secondary" id="publish" type="button">发布版本</button><p id="status" role="status"></p></div>
+
+</fieldset>
+<details id="versions"><summary>已发布版本</summary><div id="version-list"></div><pre id="version-detail" hidden></pre></details>
+</form></section></div></main>
+<dialog class="ws-dialog asset-debug-dialog" id="fn-test-dialog" aria-labelledby="fn-test-heading">
+<header class="dialog-heading"><div><h2 id="fn-test-heading">试算函数</h2><p id="fn-test-context" class="ws-muted"></p></div><p class="ws-muted">将用当前草稿和输入样例执行本地 Python 试算。不会写入外部系统或发布新版本。</p><button class="ws-secondary" type="button" data-return-editor>返回编辑</button></header>
+<div class="asset-debug-body"><label>输入样例 · JSON<textarea id="sample" rows="6" spellcheck="false"></textarea></label>
+<button class="ws-primary" type="button" id="test-function">运行试算</button><p id="fn-test-status" role="status"></p><pre id="test-result" hidden></pre></div></dialog>
+<div class="ws-toast" id="ws-toast" role="status"></div></body></html>

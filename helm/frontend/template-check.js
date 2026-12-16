@@ -1,0 +1,56 @@
+(()=>{
+  "use strict";
+  const post=(path,data,headers={})=>ModelUIRequest("/template-check"+path,{method:"POST",headers:{"Content-Type":"application/json",...headers},body:JSON.stringify(data)});
+  const check=(graph,binding={})=>post("",{graph,...binding});
+  function risk(report){
+    const modelNodes=report.nodes.filter(n=>n.type==="llm"),apis=report.nodes.filter(n=>n.type==="api");
+    const parts=[];
+    if(modelNodes.length)parts.push(modelNodes.length+" 个模型节点（"+[...new Set(modelNodes.map(n=>n.model||"默认模型"))].join("、")+"），可能产生费用");
+    if(modelNodes.some(n=>n.tools))parts.push("可能调用 MCP 工具");
+    if(apis.length)parts.push("真实接口 "+apis.map(n=>n.method||"未配置").join("、"));
+    if(report.write)parts.push("工具或接口可能写入外部系统");
+    if(!report.external)parts.push("无需外部调用");
+    return parts.join(" · ");
+  }
+  function el(tag,text,cls){
+    const n=document.createElement(tag);n.textContent=text??"";if(cls)n.className=cls;return n;
+  }
+  function blocked(row){
+    const box=el("p","","tc-issue");box.append(el("strong",row.name+"　"),document.createTextNode(row.blocked+" "));
+    const href=row.code?.startsWith("MCP")?"mcp.html":({llm:"models.html",api:"apis.html",knowledge:"knowledge.html",recall:"knowledge.html",function:"functions.html"})[row.type];
+    if(href){
+      const a=el("a","去处理 ↗");a.href="./"+href;a.target="_blank";a.rel="noopener";box.append(a);
+    }
+    return box;
+  }
+  async function confirm(report,{draft=false,count=1}={}){
+    if(report.ready&&(!report.external||draft))return true;
+    const popup=el("dialog","","tc-confirm"),heading=el("h2",report.ready?"确认外部调用":"依赖检查未通过");
+    popup.setAttribute("aria-labelledby","tc-heading");heading.id="tc-heading";
+    popup.append(heading,el("p",report.ready?("本次将执行 "+count+" 组输入。"+risk(report)):"尚未启动任何节点。修复下列问题后可重新检查。"));
+    for(const row of report.nodes.filter(n=>n.blocked))popup.append(blocked(row));
+    const cancel=el("button",report.ready?"取消":"返回","tc-action"),footer=el("footer");
+    cancel.type="button";cancel.autofocus=true;cancel.onclick=()=>popup.close("cancel");footer.append(cancel);
+    if(report.ready||draft){
+      const go=el("button",draft?"仍保存草稿":"确认本次调用","tc-action tc-yes");
+      go.type="button";go.onclick=()=>popup.close("yes");footer.append(go);
+    }
+    popup.append(footer);document.body.append(popup);
+    return new Promise(resolve=>{
+      popup.onclose=()=>{const accepted=popup.returnValue==="yes";popup.remove();resolve(accepted);};popup.showModal();
+    });
+  }
+  async function prepare(graph,binding={},draft=false){
+    const service=await ModelUIRequest("/health");
+    if(!service.capabilities?.preflight)return null;
+    const report=await check(graph,binding);
+    if(!await confirm(report,{draft}))throw Error(draft?"已取消创建，输入已保留。":"未启动节点，请核对依赖或授权后重试。");
+    return report;
+  }
+  function headers(report){
+    return {"X-Preflight":report.token,...(report.external?{"X-External-Consent":"yes"}:{})};
+  }
+  window.TemplateChecks={check,confirm,prepare,headers,blocked,risk,
+    run:(report,graph,input,key)=>post("/run",{graph,input},{...headers(report),"Idempotency-Key":key}),
+    partial:(graph,input,selected)=>post("/partial",{graph,input,selected})};
+})();

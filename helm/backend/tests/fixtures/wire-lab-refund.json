@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "name": "退款路径核对",
+  "nodes": [
+    {"id":"start","type":"start","name":"开始","x":0,"y":145},
+    {"id":"route","type":"branch","name":"退款条件","x":335,"y":135,"config":{"field":"question","operator":"contains","match":"退款"}},
+    {"id":"review","type":"human","name":"人工核对","x":820,"y":0,"config":{"message":"请核对退款信息"}},
+    {"id":"refund","type":"prompt","name":"退款结果","x":1150,"y":0,"config":{"template":"退款已受理 · {{text}}"}},
+    {"id":"consult","type":"prompt","name":"普通咨询","x":820,"y":310,"config":{"template":"咨询已受理"}},
+    {"id":"end","type":"end","name":"结束","x":1510,"y":145,"config":{"template":"{{text}}"}}
+  ],
+  "edges": [
+    {"id":"entry","from":"start","port":"next","to":"route"},
+    {"id":"refundYes","from":"route","port":"yes","to":"review"},
+    {"id":"consultNo","from":"route","port":"no","to":"consult"},
+    {"id":"reviewed","from":"review","port":"next","to":"refund"},
+    {"id":"refunded","from":"refund","port":"next","to":"end"},
+    {"id":"answered","from":"consult","port":"next","to":"end"}
+  ]
+}

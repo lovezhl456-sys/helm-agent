@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
+<title>运行状态 · Helm</title><link rel="icon" href="data:,">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("model-ui-theme")||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light")}catch{}</script>
+<link rel="stylesheet" href="./styles.css?v=95f4bce4f1"><link rel="stylesheet" href="./workspace.css?v=03e853d52c">
+<link rel="stylesheet" href="./helm-nav.css?v=235d202071"><link rel="stylesheet" href="./operations.css?v=95ace85e90">
+<script defer src="./catalog.js"></script><script defer src="./backend-client.js?v=2881feb0a5"></script>
+<script defer src="./workspace-api.js?v=a64ae9e7f9"></script><script defer src="./workspace.js?v=1155b436e0"></script>
+<script defer src="./helm-nav.js?v=73dcc1b87f"></script><script defer src="./operations.js?v=a5be86c784"></script>
+</head><body class="workspace operations"><a class="skip" href="#content">跳到主要内容</a>
+<header class="ws-header"><a class="ws-brand" href="./overview.html"><span class="brand-logo" data-glyph="flow"></span><strong>Helm</strong></a>
+<nav aria-label="工作区导航"><a href="./overview.html">工作台</a><a href="./logs.html" aria-current="page">运行监控</a></nav>
+<button class="ws-icon theme-button" type="button" aria-label="切换主题"></button></header>
+<main id="content" class="ws-main">
+  <div class="page-title">
+    <div><h1>运行状态</h1><p id="stamp" role="status">正在读取工作区状态…</p></div>
+    <div class="op-tools">
+      <label>自动刷新<select id="interval"><option value="0">关闭</option><option value="15">每 15 秒</option><option value="60">每分钟</option></select></label>
+      <button class="ws-primary" id="refresh" type="button"><span data-glyph="history"></span>刷新</button>
+    </div>
+  </div>
+  <div id="problem" role="alert" hidden></div>
+  <div id="status-board" hidden>
+    <div id="warnings" hidden></div>
+    <section class="panel-surface" aria-labelledby="stats-title">
+      <div class="surface-bar"><h2 id="stats-title">最近 24 小时</h2><a class="ws-link" href="./logs.html">查看执行日志</a></div>
+      <div class="op-stats" id="stats"></div>
+    </section>
+    <div class="op-columns">
+      <div>
+        <section class="panel-surface" aria-labelledby="queue-title">
+          <div class="surface-bar"><h2 id="queue-title">执行队列</h2><div class="op-queue-tools"><span id="capacity"></span>
+            <a id="operations-waiting" class="ws-link" href="./overview.html#waiting-runs">查看线上待处理</a>
+          </div></div>
+          <div id="queues"></div>
+          <details class="op-note" id="waiting"><summary>等待与受理限制</summary><div id="admission"></div></details>
+        </section>
+        <section class="panel-surface" aria-labelledby="timing-title">
+          <div class="surface-bar"><h2 id="timing-title">耗时分布</h2><span id="since" class="ws-muted"></span></div>
+          <div id="timings"></div>
+          <p class="op-note">各项最多统计最近 1,024 个样本。执行按每次领取计时，扣除人工等待。无样本时显示「—」。</p>
+        </section>
+      </div>
+      <div>
+        <section class="panel-surface" aria-labelledby="jobs-title">
+          <div class="surface-bar"><h2 id="jobs-title">后台任务</h2><a class="ws-link" href="./quality.html?view=inspection">会话巡检</a></div>
+          <div id="jobs"></div>
+        </section>
+        <section class="panel-surface" aria-labelledby="db-title">
+          <div class="surface-bar"><h2 id="db-title">数据库</h2><span id="writer"></span></div>
+          <div id="database" class="op-pairs"></div>
+        </section>
+        <section class="panel-surface" aria-labelledby="services-title">
+          <div class="surface-bar"><h2 id="services-title">服务与依赖</h2><span class="ws-muted">配置及本地状态</span></div>
+          <div id="services" class="op-pairs"></div>
+          <details class="op-note"><summary>知识检索详情</summary><div id="retrieval"></div></details>
+        </section>
+      </div>
+    </div>
+  </div>
+</main><div class="ws-toast" id="ws-toast" role="status"></div>
+</body></html>

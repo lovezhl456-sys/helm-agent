@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
+<title>资源目录 · Helm</title><link rel="icon" href="data:,">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("model-ui-theme")||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light")}catch{}</script>
+<link rel="stylesheet" href="./styles.css?v=95f4bce4f1"><link rel="stylesheet" href="./workspace.css?v=03e853d52c">
+<script defer src="./catalog.js?v=node-recovery-2"></script><script defer src="./edge-routes.js?v=review-16"></script><script defer src="./workflow.js?v=2b4fe43951"></script><script defer src="./backend-client.js?v=2881feb0a5"></script><script defer src="./workspace-api.js?v=a64ae9e7f9"></script><script defer src="./workspace.js?v=1155b436e0"></script>
+<script defer src="./directory-availability.js?v=1"></script><script defer src="./resources.js?v=c4cb82ddad"></script>
+<link rel="stylesheet" href="./resources.css?v=b89eb327e9">
+<link rel="stylesheet" href="./helm-nav.css?v=235d202071"><script defer src="./helm-nav.js?v=73dcc1b87f"></script>
+<script defer src="./dialog-focus.js?v=f4abbffca2"></script>
+</head><body class="workspace"><a class="skip" href="#content">跳到主要内容</a>
+<header class="ws-header"><a class="ws-brand" href="./workflows.html"><span class="brand-logo" data-glyph="flow"></span><strong>Helm</strong></a>
+<nav aria-label="工作区导航"><a href="./agents.html">Agent</a><a href="./quality.html">质量工作台</a><a href="./workflows.html">工作流管理</a><a href="./logs.html">执行日志</a><a href="./mcp.html">MCP 工具</a><a href="./functions.html">函数管理</a><a href="./knowledge.html">知识库</a><a href="./apis.html">API 管理</a></nav>
+<button class="ws-icon theme-button" type="button" aria-label="切换主题"></button></header>
+<main id="content" class="ws-main catalog-page">
+  <section id="entry-state" role="status" class="panel-surface"><div class="surface-bar">正在连接资源目录…</div></section>
+  <section id="legacy" aria-labelledby="legacy-title" hidden>
+    <header class="page-title">
+      <div><h1 id="legacy-title">资源管理</h1><p>当前服务为旧版。请直接进入各管理页，分类树、批量归类和知识库场景需升级服务后使用。</p></div>
+      <a class="ws-secondary" id="legacy-manage" href="./agents.html">打开 Agent 管理</a>
+    </header>
+    <nav class="asset-shortcuts panel-surface" aria-label="资源管理入口">
+      <a data-kind="agents" href="./agents.html"><span data-glyph="llm"></span><strong>Agent 管理</strong><span>人设、开场白与会话调试</span><span data-glyph="right"></span></a>
+      <a data-kind="workflows" href="./workflows.html"><span data-glyph="flow"></span><strong>工作流管理</strong><span>业务流程、画布与试运行</span><span data-glyph="right"></span></a>
+      <a data-kind="knowledge" href="./knowledge.html"><span data-glyph="knowledge"></span><strong>知识库</strong><span>表格、FAQ 与检索验证</span><span data-glyph="right"></span></a>
+      <a data-kind="functions" href="./functions.html"><span data-glyph="function"></span><strong>函数管理</strong><span>Python 函数与发布版本</span><span data-glyph="right"></span></a>
+      <a href="./mcp.html"><span data-glyph="tool"></span><strong>MCP 工具</strong><span>工具定义与服务连接</span><span data-glyph="right"></span></a>
+      <a href="./apis.html"><span data-glyph="api"></span><strong>API 管理</strong><span>接口参数与请求调试</span><span data-glyph="right"></span></a>
+    </nav>
+    <button type="button" id="legacy-check" class="ws-link">重新检查服务</button>
+  </section>
+  <div id="directory-app" hidden>
+  <header class="page-title"><div><h1>资源目录</h1><p>按业务分类查找、整理资源。调整分类不会改变已发布的工作流。</p></div>
+    <a class="ws-secondary" id="manage">返回管理页</a></header>
+  <nav id="kinds" aria-label="资源类型"></nav>
+  <div class="catalog-layout">
+    <aside class="panel-surface">
+      <div class="surface-bar"><h2>分类</h2><button class="ws-link" id="new-category">＋ 新建分类</button></div>
+      <input type="search" id="find-category" aria-label="查找分类" placeholder="在整棵树中查找">
+      <div id="tree" aria-label="分类树"></div>
+    </aside>
+    <section class="panel-surface">
+      <div class="surface-bar"><h2 id="selection">全部</h2><span id="total" class="ws-muted" role="status"></span></div>
+      <form id="filters">
+        <input type="search" id="term" placeholder="搜索名称或完整 ID" aria-label="检索资源" maxlength="256">
+        <select id="type" aria-label="工作流类型" hidden><option value="">全部类型</option><option value="agent">Agent 工作流</option><option value="ordinary">普通工作流</option></select>
+        <select id="purpose" aria-label="工作流用途" hidden><option value="">全部用途</option><option value="scenario">场景</option><option value="general">通用</option></select>
+        <input id="tag" type="search" placeholder="库标签" aria-label="精确筛选库标签" maxlength="120" hidden>
+        <button id="scenes" type="button" class="ws-secondary" hidden>管理场景</button>
+        <select id="sort" aria-label="排序"><option value="name">名称升序</option><option value="id">ID 升序</option></select>
+        <button class="ws-primary">检索</button><button type="reset" class="ws-link">重置</button>
+      </form>
+      <div id="scene-filter" hidden></div>
+      <div id="batch"><label><input type="checkbox" id="all"> 本页全选</label><span id="chosen">已选 0 项</span>
+        <button id="move" class="ws-link" disabled>批量归类</button><button id="clear" class="ws-link" hidden>清空</button></div>
+      <div role="alert" id="error" hidden></div>
+      <div id="results" aria-live="polite"></div>
+      <form id="pages"><select id="size" aria-label="每页条数"><option>20</option><option selected>50</option><option>100</option></select>条 / 页
+        <button class="ws-secondary" data-to="first" type="button">首页</button><button class="ws-secondary" data-to="prev" type="button">上一页</button>
+        <input type="number" aria-label="页码" id="page" min="1" step="1" required><span id="pages-max"></span>
+        <button id="jump" class="ws-secondary">跳转</button><button class="ws-secondary" data-to="next" type="button">下一页</button><button class="ws-secondary" data-to="last" type="button">末页</button>
+      </form>
+    </section>
+  </div>
+  </div>
+</main>
+<dialog class="ws-dialog" id="dialog" aria-labelledby="dialog-title"><form id="editor">
+  <div class="dialog-heading"><h2 id="dialog-title"></h2><button type="button" id="close" class="ws-icon" aria-label="关闭">×</button></div>
+  <div id="fields"></div><p class="ws-error" id="dialog-error" role="alert"></p>
+  <div class="dialog-actions"><button type="button" class="ws-secondary" id="cancel">取消</button><button class="ws-primary" id="submit">确定</button></div>
+</form></dialog>
+<div role="status" id="ws-toast" hidden></div>
+</body></html>

@@ -1,0 +1,26 @@
+"use strict";
+module.exports=async({p,meta,go,button,link,$,assert,close,capture,root,get})=>{
+  await button("配置准入条件").click();
+  await $("#q-dialog[open]").waitFor();
+  if(meta.gateId)assert.equal(await $("#q-form [name=mode]").first().inputValue(),"must");
+  await close();
+  if(!meta.gateId)return;
+  await go("gates",{gateId:meta.gateId});
+  assert.match(await $("#q-main").innerText(),/符合离线条件/);
+  assert.equal(await link("创建实验").count(),1);
+  if(!meta.knowledgeChangeId)return;
+  await go("gates",{knowledgeChangeId:meta.knowledgeChangeId});
+  const report=await get("/knowledge-changes/"+meta.knowledgeChangeId+"/impact");
+  assert.equal(await button("统一发布").isDisabled(),!report.canPublish);
+  const filter=p.getByLabel("查看引用方");
+  assert.equal(await $("#q-main table").first().locator("tbody tr").count(),2);
+  await filter.selectOption(meta.agentId);
+  assert.equal(await $("#q-main table").first().locator("tbody tr").count(),1);
+  assert.match(await $("#q-main").innerText(),/请以实际到账回执为准/);
+  assert.match(await $("#q-main").innerText(),/受理并不等于到账/);
+  await capture("knowledge-impact");
+  await p.goto(root+"knowledge.html?library="+meta.libraryId);
+  await p.locator('[data-chunk-id="'+meta.chunkId+'"]').click();
+  assert.equal(await $("#kb-answer").inputValue(),"受理并不等于到账");
+  await p.keyboard.press("Escape");
+};

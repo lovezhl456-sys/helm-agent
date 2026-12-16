@@ -1,0 +1,44 @@
+.dir-list{padding:10px 18px;border-bottom:1px solid var(--line);display:flex;align-items:flex-start;gap:8px 14px;flex-wrap:wrap;font-size:14px;min-width:0}
+.dir-controls,.dir-pager,.dir-choose-pager,.dir-scenes{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.dir-controls{flex:1;min-width:min(345px,100%)}
+.dir-controls details{min-width:0}
+.dir-list .dir-more summary{font-size:14px;font-weight:550;color:var(--accent);line-height:34px;cursor:pointer}
+.dir-more[open]{flex-basis:100%}
+.dir-filters{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+.dir-choose{display:grid;align-items:center;grid-template-columns:auto minmax(95px,.6fr) minmax(130px,1fr);gap:8px;flex:1;min-width:0;font-size:14px}
+.dir-choose-pager{grid-column:1/-1;justify-content:flex-end}
+.dir-list .dir-pager input,.dir-list select,.dir-list input,.dir-choose select,.dir-choose input{border:1px solid var(--line);border-radius:7px;font:inherit;color:var(--ink);background:var(--surface);min-width:0;max-width:100%;min-height:34px;padding:6px 9px}
+.dir-choose input,.dir-choose select{width:100%;min-width:0}
+.dir-create{margin-block:12px}
+.dir-create .dir-choose-title{font-weight:600}
+.dir-list .dir-pager input{width:72px}
+.dir-list select{width:auto;min-width:90px}
+.dir-list .dir-choose select{width:100%}
+.dir-list .dir-pager .ws-secondary{min-height:32px;font-size:13px;padding:5px 8px}
+.dir-list .ws-link{font-size:13px;min-height:30px}
+.dir-pager button:disabled,.dir-choose-pager button:disabled{opacity:.44;cursor:default}
+.dir-scenes button{border-radius:6px;padding:5px 8px}
+.dir-scenes{width:100%;max-height:130px;overflow:auto}
+.dir-scenes button[aria-pressed=true]{background:var(--accent-tint);box-shadow:inset 0 0 0 1px var(--accent)}
+.dir-notice,.dir-status{font-size:13px;color:var(--sub);overflow-wrap:anywhere}
+.dir-notice{width:100%;color:var(--danger)}
+.dir-notice:empty{display:none}
+.dir-list.dir-compact{padding:6px 9px 9px;gap:4px}
+.dir-compact .dir-pager{gap:2px 8px;justify-content:center}
+.dir-compact .dir-controls{justify-content:space-between}
+.dir-compact .dir-choose,.dir-compact .dir-filters>input,.dir-compact .dir-choose>*{width:100%;flex-basis:100%;grid-column:1/-1}
+.dir-compact .dir-choose-title{display:none}
+.dir-compact .dir-choose{grid-template-columns:minmax(0,1fr)}
+.dir-compact .dir-pager input{width:62px}
+.dir-list .ws-link:focus-visible,.dir-choose .ws-link:focus-visible,.dir-more summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.dir-meta{display:block;overflow-wrap:anywhere;color:var(--sub);font-size:12px}
+
+.dir-compact .dir-status{font-size:12px}
+.kb-layout>aside:has(.dir-list) .kb-side{min-height:0;width:100%;grid-template-columns:minmax(0,1fr)}
+.kb-layout>aside:has(.dir-list) #libraries{max-height:clamp(205px,calc(100dvh - 430px),820px)}
+.kb-layout>aside:has(.dir-list) #library-count,.fn-library:has(.dir-list) #count{display:none}
+.dir-compact .dir-pager{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;align-items:center;justify-items:center;column-gap:4px}
+.dir-compact .dir-pager input{grid-column:1/2;grid-row:2}
+.dir-compact .dir-pager span{grid-column:2/4;grid-row:2}
+.dir-compact .dir-pager .ws-secondary{grid-column:4/5;grid-row:2}
+.dir-compact .dir-pager[hidden],.dir-choose-pager[hidden]{display:none}

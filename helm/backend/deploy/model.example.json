@@ -1,0 +1,23 @@
+{
+  "default_model": "deepseek/your-deepseek-model",
+  "providers": {
+    "deepseek": {
+      "base_url": "https://api.deepseek.com",
+      "proxy_url": null,
+      "api_key": "",
+      "models": [
+        "your-deepseek-model"
+      ],
+      "json_mode": true
+    },
+    "openai": {
+      "base_url": "https://api.openai.com/v1",
+      "proxy_url": null,
+      "api_key": "",
+      "models": [
+        "your-openai-model"
+      ],
+      "json_mode": true
+    }
+  }
+}

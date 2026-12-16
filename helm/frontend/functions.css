@@ -1,0 +1,73 @@
+.fn-layout{display:grid;grid-template-columns:minmax(210px,0.38fr) minmax(0,1fr);align-items:start;gap:18px}
+.fn-layout .panel-surface,.fn-layout fieldset,.fn-io label{min-width:0}
+.fn-library .fn-search{display:block;padding:12px 15px}.fn-search input{width:100%;background:var(--base);border:1px solid var(--line);color:inherit;border-radius:8px;padding:9px 12px}
+.fn-library .server-item{width:100%;text-align:left}
+.fn-library #fn-list>.ws-muted{margin:12px 16px}
+.fn-io{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.fn-layout textarea.fn-code,.fn-layout pre{font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;tab-size:4}
+.fn-layout pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--base);border-radius:8px;padding:12px;max-height:320px;overflow:auto}
+.fn-layout details{border:1px solid var(--line);border-radius:9px;padding:11px 13px;margin-bottom:12px}
+.fn-layout summary{cursor:pointer;font-weight:650}.fn-layout details[open]>summary{margin-bottom:10px}
+.fn-layout #preview h3{font-size:15px;margin:4px 0 12px}
+.fn-layout .fn-diff{padding:10px 0;border-top:1px solid var(--line)}
+.fn-layout #preview .fn-diff label{display:flex;align-items:center;gap:8px}
+.fn-layout #preview input[type=checkbox]{width:16px;height:16px;min-height:0;accent-color:var(--accent)}
+.fn-layout #preview .fn-diff pre{max-height:200px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.fn-layout #preview-note:not(:empty){margin:8px 0;color:var(--accent)}
+#status{margin:0;overflow-wrap:anywhere}#status[data-error=true]{color:var(--error)}
+.fn-layout #version-list{display:flex;flex-wrap:wrap;gap:6px}
+@media(max-width:760px){.fn-layout,.fn-io{grid-template-columns:minmax(0,1fr)}.workspace .ws-header nav{flex:1;min-width:0;overflow-x:auto;white-space:nowrap}.workspace .ws-header nav a{flex-shrink:0}.fn-library #fn-list{max-height:190px;overflow:auto}}
+.fn-page:not(:empty){display:flex;align-items:center;justify-content:space-between;padding:0 14px 10px;font-size:13px}
+.fn-page button:disabled{opacity:.45;cursor:default}
+.fn-library #fn-list{max-height:calc(100vh - 335px);overflow:auto}
+.fn-library .server-item{overflow-wrap:anywhere}
+#fn-list [role=alert]{color:var(--error)}
+#fn-list [role=alert]+button{margin:0 16px}
+
+/* 目录、函数列表和编辑区互相独立；切换或试算函数时保留列表位置。 */
+.fn-library .fn-search.ws-search {margin:14px 14px 8px;padding:0 11px}
+.fn-library .server-item {grid-template-columns:26px minmax(0,1fr);align-items:center;column-gap:9px}
+.fn-library .server-item .ws-glyph {grid-row:1/3;height:26px;width:26px;background:var(--accent-tint);color:var(--accent);border-radius:7px}
+.fn-library .server-item strong {font-size:14px;font-weight:600;overflow-wrap:anywhere;min-width:0}
+.fn-library .server-item small {grid-column:2;overflow-wrap:anywhere}
+.fn-library .server-item:is(:hover,:focus-visible):not([aria-current]) {background:var(--soft)}
+.fn-library .server-item:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+#fn-detached {margin:10px 18px 0;padding:9px 12px;color:var(--ink);background:var(--accent-tint);border-left:3px solid var(--accent);font-size:13px}
+.dir-functions .fn-layout {
+  flex:1;min-height:0;min-width:0;grid-template-columns:clamp(258px,21vw,324px) minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr);align-items:stretch;gap:16px
+}
+.dir-functions .fn-layout > .panel-surface {position:static;display:flex;flex-direction:column;max-height:none;min-height:0;overflow:hidden}
+.dir-functions .fn-layout .surface-bar {position:static;padding:13px 16px;gap:12px;flex-shrink:0}
+.dir-functions .fn-layout .surface-bar h2 {font-size:16px}
+.dir-functions .fn-library .fn-search {flex-shrink:0}
+.dir-functions .fn-library #fn-list {flex:1;min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain;padding:0 8px 8px}
+.dir-functions #fn-list .server-item {padding:11px 10px;row-gap:4px;grid-template-columns:27px minmax(0,1fr) auto;position:relative}
+.dir-functions #fn-list .server-item:not([aria-current]) {border-bottom-color:var(--hair)}
+.dir-functions #fn-list .server-item strong {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.dir-functions #fn-list .server-item .fn-version {grid-column:3;grid-row:1;font-size:11.5px;white-space:nowrap}
+.dir-functions #fn-list .server-item .dir-meta {grid-column:2/-1;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dir-functions #fn-list .server-item[aria-current] {color:var(--accent)}
+.dir-functions #fn-list .server-item[aria-current] .ws-glyph {background:var(--surface)}
+.dir-functions .fn-editor .ri-mount {margin-right:auto}
+.dir-functions .fn-editor .asset-editor-bar {min-height:60px}
+.dir-functions .fn-editor #editor-title {overflow-wrap:anywhere;max-height:4.5em;overflow-y:auto}
+.dir-functions .fn-editor #revision {font-size:12px;white-space:nowrap}
+.dir-functions .fn-editor #fn-form {margin:0;flex:1;min-height:0;overflow:auto;padding:16px 18px 0;overscroll-behavior:contain;scroll-padding:10px 0 64px}
+.dir-functions #fn-fields {display:flex;flex-direction:column;gap:13px}
+.dir-functions #fn-fields > :is(details,label,.fn-io),.dir-functions .fn-io label {margin:0}
+.dir-functions #fn-fields summary {font-size:14px}
+.dir-functions #fn-fields #generate-panel {background:var(--soft)}
+.dir-functions #fn-fields #generate-panel:not([open]) {color:var(--accent)}
+.dir-functions #fn-fields .author-actions {order:1;margin:0;padding:11px 0;box-shadow:0 -6px 14px -10px #0002}
+.dir-functions #fn-fields .author-actions #status {font-size:13px;flex:1}
+.dir-functions #fn-fields textarea.fn-code {font-weight:400;background:var(--base);padding:10px 12px;min-height:86px;height:clamp(104px,14vh,172px)}
+.dir-functions #fn-fields #fn-code {height:clamp(145px,23vh,304px)}
+.dir-functions #fn-fields .dir-create {margin:0}
+.dir-functions #fn-fields .dir-create input {font-size:13px}
+.dir-functions .fn-layout .asset-editor-actions button {min-height:34px;padding:6px 12px}
+@media(max-width:1220px){
+  .dir-functions .fn-layout {gap:12px;grid-template-columns:245px minmax(0,1fr)}
+  .dir-functions .fn-editor .asset-editor-bar {flex-wrap:wrap;gap:6px 14px}
+  .dir-functions .fn-editor .asset-editor-actions {margin-left:auto}
+}

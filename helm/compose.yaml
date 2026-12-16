@@ -1,0 +1,67 @@
+name: helm-agent
+services:
+  frontend:
+    extends: {file: deploy/application.yaml, service: frontend}
+  nginx:
+    extends: {file: deploy/application.yaml, service: nginx}
+    depends_on:
+      frontend: {condition: service_healthy}
+      migrate: {condition: service_completed_successfully}
+  backend:
+    extends: {file: deploy/application.yaml, service: backend}
+    network_mode: service:nginx
+    depends_on:
+      nginx: {condition: service_healthy}
+      migrate: {condition: service_completed_successfully}
+  migrate:
+    extends: {file: deploy/application.yaml, service: migrate}
+    networks: [data]
+    depends_on:
+      mysql: {condition: service_healthy}
+  mysql:
+    image: ${HELM_MYSQL_IMAGE:-mysql:8.4}
+    restart: unless-stopped
+    networks: [data]
+    environment:
+      MYSQL_DATABASE: helm
+      MYSQL_USER: helm_schema
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/root
+      MYSQL_PASSWORD_FILE: /run/secrets/schema
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ${HELM_PRIVATE_DIR:-./local}/mysql:/run/secrets:ro
+      - ${HELM_PRIVATE_DIR:-./local}/mysql/accounts.sql:/docker-entrypoint-initdb.d/10-service.sql:ro
+    command: ["--mysqlx=OFF","--character-set-server=utf8mb4","--collation-server=utf8mb4_0900_bin","--binlog-expire-logs-seconds=604800"]
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$(cat /run/secrets/schema) mysql --protocol=tcp -h127.0.0.1 -uhelm_schema -Dhelm -N -e 'SELECT 1' >/dev/null"]
+      start_period: 40s
+      interval: 5s
+      timeout: 4s
+      retries: 15
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+  schema-check:
+    profiles: ["schema"]
+    image: ${HELM_MYSQL_IMAGE:-mysql:8.4}
+    network_mode: none
+    entrypoint: ["/bin/sh", "/check/schema.sh"]
+    tmpfs:
+      - /var/lib/mysql:size=1g
+    volumes:
+      - ./deploy/schema.sh:/check/schema.sh:ro
+      - ./backend/specs/012-helm-platform-migration/tables/core.sql:/check/core.sql:ro
+      - ./backend/specs/012-helm-platform-migration/tables/quality.sql:/check/quality.sql:ro
+      - ./backend/specs/012-helm-platform-migration/tables/platform.sql:/check/platform.sql:ro
+      - ./backend/specs/012-helm-platform-migration/tables/013-guard.sql:/check/013-guard.sql:ro
+      - ./backend/specs/012-helm-platform-migration/tables/014-operations.sql:/check/014-operations.sql:ro
+      - ./backend/specs/012-helm-platform-migration/tables/015-handoff.sql:/check/015-handoff.sql:ro
+networks:
+  static:
+    internal: true
+  data:
+    internal: true
+  egress: {}
+volumes:
+  private_data: {}
+  mysql_data: {}

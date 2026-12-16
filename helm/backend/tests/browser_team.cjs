@@ -1,0 +1,52 @@
+async page=>{
+  const base=new URL(page.url()).origin,site=base+"/practice/model-ui/";
+  if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(base)||/:8080$|:8794$/.test(base)||!(await page.request.get(base+"/fixture/refund")).ok())throw Error("仅供临时团队测试夹具");
+  const results=[],errors=[];
+  page.on("pageerror",error=>errors.push(error.message));
+  page.on("response",r=>{if(r.url().startsWith(base)&&r.status()>=400)errors.push([r.url().slice(base.length).split("?")[0],r.status()]);});
+  const id=n=>page.locator("#"+n);
+  page.setDefaultTimeout(5000);
+  for(const [width,height] of [[1280,800],[1920,1080]])for(const colorScheme of ["light","dark"]){
+    await page.setViewportSize({width,height});await page.emulateMedia({colorScheme});
+    await page.goto(site+"team.html");
+    await id("access-key").fill("fixture-only-local-team-browser-013-abcdef");
+    await id("access-key").press("Enter");await id("invite").waitFor();
+    await id("invite").click();
+    const label="观察员-"+width+"-"+colorScheme+"-"+Date.now();
+    await id("member-name").fill(label);
+    await id("action-view").press("Space");
+    await id("choose-models").click();
+    await id("scope-query").fill("deepseek");
+    await id("scope-query").press("Enter");
+    const selection=id("scope-options").getByRole("checkbox").first();
+    await selection.waitFor();await selection.press("Space");
+    if(await id("scope-size").innerText()!=="已选 1 项")throw Error("授权选择未更新");
+    await id("scope-apply").click();
+    if(!(await id("ids-models").inputValue()).startsWith("deepseek/"))throw Error("授权未回填");
+    await id("choose-models").click();await id("scope-clear").click();
+    await page.keyboard.press("Escape");
+    if(!(await id("ids-models").inputValue()).startsWith("deepseek/"))throw Error("取消时覆盖了原设置");
+    await id("ids-models").fill("");
+    await id("ids-agents").fill("a1000000-0000-4000-8000-000000000001");
+    await id("reason").fill("仅授予一个 Agent 查看权限");
+    if(!/查看。Agent · 1 项/.test(await id("grant-preview").innerText()))throw Error("预览范围不符");
+    await id("commit").click();await id("key-modal").waitFor();
+    if((await id("secret").inputValue()).length<32)throw Error("无成员密钥");
+    await page.keyboard.press("Escape");
+    await id("member-search").fill(label);
+    await id("member-list").getByText(label,{exact:true}).waitFor();
+    await id("member-list").getByRole("button",{name:"编辑 "+label+" 的权限"}).click();
+    if(!await id("action-view").isChecked()||await id("action-approve").isChecked())throw Error("权限错误");
+    await id("active").uncheck();await id("reason").fill("成员离开团队");
+    await id("commit").press("Enter");
+    await id("member-list").getByText(/已停用/).waitFor();
+    await page.getByRole("button",{name:"操作记录",exact:true}).click();
+    await id("audit-list").getByText("成员离开团队",{exact:true}).first().waitFor();
+    if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error("超出视口");
+    await page.reload();await id("audit-list").getByText("成员离开团队",{exact:true}).first().waitFor();
+    await id("logout").click();await id("signin").waitFor();
+    results.push([width,colorScheme]);
+  }
+  if(errors.length)throw Error(JSON.stringify(errors).slice(0,430));
+  return results;
+}

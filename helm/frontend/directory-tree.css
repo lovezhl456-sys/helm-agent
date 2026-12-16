@@ -1,0 +1,131 @@
+/* 深蓝分类侧栏。业务列表和目录分别滚动，菜单与编辑对话框置于滚动区域之外。 */
+.dir-tree-body {
+  --dt-text:#cfdaec;
+  --dt-muted:#9eafc8;
+  --dt-line:#314059;
+  --dt-active:#2459c9;
+  display:flex;flex-direction:column;
+  color:var(--dt-text);color-scheme:dark;
+  min-height:0;min-width:0;flex:1;
+  font-size:14px;line-height:1.5;
+}
+.dir-tree-body :is(button,a,input):focus-visible {
+  outline:2px solid #b5d6ff;outline-offset:-2px;border-radius:6px;
+}
+.dir-tree-body :is(button,a) { touch-action:manipulation; }
+.dir-tree-body .ws-glyph { pointer-events:none; }
+.dt-heading,.dt-search,.dt-caption,.dt-row,.dt-pick,.dt-manage,.dt-icon,.dt-target-tools {
+  display:flex;align-items:center;
+}
+.dt-heading,.dt-caption,.dt-target-tools {justify-content:space-between}
+.dt-heading {margin:16px 16px 12px 23px}
+.dt-heading h2 {margin:0;color:#f7faff;font-size:16px;font-weight:640;line-height:32px}
+.dt-icon {width:32px;height:32px;justify-content:center;flex:none;border-radius:6px;padding:0;color:inherit}
+.dir-tree-body .dt-icon {color:var(--dt-muted)}
+.dir-tree-body .dt-icon:hover {color:white;background:#ffffff14}
+.dir-tree-body .dt-heading .dt-icon svg {width:18px;height:18px}
+.dir-tree-body .dt-search {
+  flex:none;margin:0 17px;gap:9px;height:37px;min-width:0;
+  padding:0 11px;border-radius:8px;background:#223149;
+  border:1px solid #33445d;color:var(--dt-muted);
+}
+.dir-tree-body .dt-search:focus-within {border-color:#9cbfff}
+.workspace .dir-tree-body .dt-search input {
+  width:100%;height:100%;min-height:0;padding:0;
+  color:#f5f8fc;border:0;outline:none;background:transparent;font-size:13px;
+}
+.dir-tree-body .dt-search input::placeholder {color:var(--dt-muted);opacity:1}
+.dt-scroll {
+  flex:1;min-width:0;min-height:0;
+  padding:16px 14px 8px;overflow-y:auto;overflow-x:hidden;
+  overscroll-behavior:contain;scrollbar-color:#42536c transparent;scrollbar-width:thin;
+}
+.dt-quick {padding-bottom:12px;border-bottom:1px solid var(--dt-line)}
+.dt-caption {min-height:47px;padding:6px 0 0 11px;color:var(--dt-muted);font-size:12px;font-weight:560}
+.dt-caption .dt-icon svg,.dt-row .dt-toggle svg,.dt-manage .ws-glyph:last-child svg {width:15px;height:15px}
+.dt-list,.dt-children {margin:0;list-style:none;padding:0;position:relative}
+.dt-row,.dt-quick .dt-pick {
+  margin:3px 0;min-height:36px;border-radius:6px;position:relative;
+}
+.dt-row {
+  padding-left:calc(3px + var(--dt-depth) * 19px);
+}
+.dt-row:has(+.dt-children:not([hidden]))::after {
+  content:"";position:absolute;top:calc(100% + 2px);
+  left:calc(14px + var(--dt-depth) * 19px);height:6px;
+  border-left:1px solid var(--dt-line);pointer-events:none;
+}
+.dt-children {--dt-line-x:14px}
+.dt-children .dt-children {--dt-line-x:33px}
+.dt-children .dt-children .dt-children {--dt-line-x:52px}
+.dt-children .dt-children .dt-children .dt-children {--dt-line-x:71px}
+.dt-children::before {
+  content:"";position:absolute;top:0;bottom:16px;
+  left:var(--dt-line-x);width:1px;background:var(--dt-line);pointer-events:none;
+}
+.dt-pick {
+  flex:1;min-width:0;min-height:36px;gap:9px;justify-content:flex-start;
+  font-size:14px;line-height:1.4;font-weight:500;
+  text-align:left;border-radius:6px;padding:0 11px 0 0;
+}
+.dt-quick .dt-pick {padding-left:12px;width:100%}
+.dt-children .dt-pick {font-weight:420}
+.dt-row .dt-pick svg {width:16px;height:16px}
+.dt-row .dt-toggle,.dt-indent {width:23px;height:30px;flex:none}
+.dt-row .dt-toggle[aria-expanded=true] svg {transform:rotate(90deg)}
+.dt-label {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dt-hit {padding-left:9px}
+.dt-hit .dt-label {white-space:normal;overflow-wrap:anywhere;font-size:13px;padding:7px 0}
+.dt-count,.dt-pick .ws-glyph {color:var(--dt-muted)}
+.dt-count {flex:none;font-variant-numeric:tabular-nums;font-size:12px;padding:1px 2px;margin-left:auto;font-weight:500}
+.dt-row:hover,.dt-quick .dt-pick:hover,.dt-foot a:hover {color:#fff;background:#ffffff11}
+.dt-row:has(.dt-pick[aria-current]),.dt-quick .dt-pick[aria-current] {background:var(--dt-active);color:white}
+.dt-pick[aria-current] {font-weight:620}
+.dt-pick[aria-current] .ws-glyph,.dt-row:has(.dt-pick[aria-current]) .dt-icon {color:white}
+.dt-pick[aria-current] .dt-count:not(:empty) {background:#ffffff22;padding:1px 6px;border-radius:5px;color:white}
+.dt-row .dt-more {
+  position:absolute;right:5px;top:50%;transform:translateY(-50%);width:26px;height:26px;
+  opacity:0;pointer-events:none;
+}
+.dt-row:is(:hover,:focus-within) .dt-more,.dt-more[aria-expanded=true] {
+  opacity:1;pointer-events:auto;
+}
+.dt-row:has(.dt-more):is(:hover,:focus-within) .dt-pick,
+.dt-row:has(.dt-more[aria-expanded=true]) .dt-pick {padding-right:33px}
+.dt-row:has(.dt-more):is(:hover,:focus-within) .dt-count,
+.dt-row:has(.dt-more[aria-expanded=true]) .dt-count {display:none}
+.dt-readonly .dt-more {display:none}
+.dt-empty,.dt-message:not(:empty),.dt-page {
+  padding:8px 6px;text-align:center;color:var(--dt-muted);font-size:13px;line-height:1.7;overflow-wrap:anywhere;
+}
+.dt-empty {display:grid;justify-items:center;gap:6px;padding:15px 4px}
+.dt-link {font-size:13px;padding:4px 6px;color:#abc9ff;border-radius:5px}
+.dt-link:hover {color:white;text-decoration:underline}
+.dt-foot {margin:10px 16px 14px;padding-top:11px;border-top:1px solid var(--dt-line)}
+.dt-foot a.dt-manage {
+  padding:0 10px;height:38px;gap:10px;
+  color:var(--dt-text);border-radius:6px;font-size:13px;font-weight:500;
+}
+.dt-manage .ws-glyph:last-child {margin-left:auto;color:var(--dt-muted)}
+.dt-actions {
+  position:fixed;z-index:60;display:grid;padding:5px;min-width:148px;
+  border:1px solid var(--line);background:var(--surface);border-radius:9px;
+  box-shadow:0 9px 33px #0a163d36;color:var(--ink);
+}
+.dt-actions button {text-align:left;padding:8px 13px;border-radius:5px;font-size:14px}
+.dt-actions button:hover,.dt-dialog .dt-icon:hover {background:var(--soft)}
+.dt-actions .dt-remove,.dt-dialog .dt-error {color:var(--error)}
+.dt-dialog .dt-error:empty {display:none}
+.dt-dialog .dt-error,.dt-dialog .dt-fields {overflow-wrap:anywhere;font-size:14px;line-height:1.6}
+.dt-dialog .dt-fields p {margin:8px 0;color:var(--sub)}
+.dt-dialog .dt-fields .dt-path {color:var(--ink);font-weight:560}
+.dt-dialog .dt-fields label {display:grid;gap:6px;margin:12px 0;font-size:13px;font-weight:550}
+.dt-dialog .dt-fields :is(select,input) {font-size:14px;font-weight:400;max-width:100%}
+.dt-dialog .dt-target-tools {gap:8px;font-size:13px}
+.dt-dialog .dt-error .ws-link {margin-left:8px}
+@media(max-height:830px) {
+  .dt-row,.dt-quick .dt-pick {margin:2px 0}
+  .dt-row,.dt-pick,.dt-quick .dt-pick {min-height:33px}
+  .dt-scroll {padding-top:12px}
+  .dt-foot {margin-bottom:9px}
+}

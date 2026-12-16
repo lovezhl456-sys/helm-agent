@@ -1,0 +1,48 @@
+.operations .ws-main{max-width:1660px;padding:28px clamp(24px,3.5vw,64px) 44px;font-size:14px;font-variant-numeric:tabular-nums}
+.operations .page-title{margin-bottom:19px}.operations .page-title h1{font-size:29px}
+.operations .page-title p{font-size:13px;margin-top:5px}
+.op-tools,.op-tools label{display:flex;align-items:center;gap:12px;white-space:nowrap}
+.op-tools label{font-size:13px;color:var(--muted);gap:9px}.op-tools select{min-width:104px}
+.operations :is(button,select,summary):focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.operations .surface-bar{padding:11px 20px;min-height:52px}.operations .surface-bar h2{font-size:16px}
+.op-stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));padding:18px 0}
+.op-stats>div{min-width:0;padding:0 20px;border-left:1px solid var(--hair)}
+.op-stats>div:first-child{border-left:0}.op-stats span{display:block;font-size:13px;color:var(--sub)}
+.op-stats strong{display:block;margin:4px 0 3px;font-size:27px;line-height:1.22;font-weight:650;overflow-wrap:anywhere}
+.operations small,.op-note{color:var(--muted);font-size:12px;line-height:1.65}
+.op-columns{display:grid;grid-template-columns:minmax(0,1.57fr) minmax(392px,1fr);margin-top:16px;gap:16px}
+.op-columns>div{display:flex;flex-direction:column;min-width:0;gap:16px}
+.op-columns>div:first-child>section:last-child{flex:1}
+.operations table{width:100%;border-collapse:collapse;font-size:13px}
+.operations :is(td,th){text-align:right;padding:10px 13px;border-bottom:1px solid var(--hair);white-space:nowrap}
+.operations :is(td,th):first-child{padding-left:20px;text-align:left}
+.operations :is(td,th):last-child{padding-right:20px}
+.operations th{font-weight:500;background:var(--soft);color:var(--sub);font-size:12px}
+.operations tr:last-child td{border-bottom:0}
+.operations td:first-child{font-weight:550}
+.operations tbody tr:hover{background:var(--soft)}
+.op-lane{padding:16px 20px}.op-lane+.op-lane{border-top:1px solid var(--hair)}
+.op-lane h3{font-size:15px;margin:0;font-weight:620}.op-lane header{display:flex;align-items:baseline;gap:14px}
+.op-lane header strong{margin-left:auto;font-weight:600}
+.op-bar{height:6px;border-radius:3px;overflow:hidden;background:var(--hair);margin:12px 0}
+.op-bar b{display:block;height:100%;background:var(--teal)}.op-lane+.op-lane .op-bar b{background:var(--purple)}
+.op-lane .op-counts{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--sub)}
+.op-lane .op-counts b{font-weight:600;margin-left:7px;color:var(--ink)}
+.op-lane footer{margin-top:9px;color:var(--muted);font-size:12px}
+.op-pairs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px 20px;padding:15px 20px}
+.op-pairs span,.op-pairs small{display:block}
+.op-pairs strong{font-size:13px;font-weight:560;overflow-wrap:anywhere}.op-pairs small{margin-bottom:2px}
+.op-note{margin:0;padding:12px 20px;border-top:1px solid var(--hair)}
+.op-note p,.op-note ul{margin:8px 0 3px}.op-note ul{padding-left:20px}
+.op-note summary{width:fit-content;cursor:pointer;color:var(--accent);font-size:13px;font-weight:580}
+.operations .is-bad,.op-lane .op-counts b.is-bad{color:var(--error)}.operations .is-good{color:var(--ok)}
+#capacity,#writer{font-size:13px;font-weight:600}
+.op-queue-tools{display:flex;align-items:center;gap:17px;flex-wrap:wrap;color:var(--sub)}
+#operations-waiting{font-size:13px;padding:3px 0}
+#operations-waiting:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+#problem,#warnings{margin:0 0 16px;padding:10px 17px;border-radius:8px;font-size:13px;line-height:1.7}
+#warnings{background:var(--accent-tint);color:var(--sub)}
+#problem{background:color-mix(in srgb,var(--surface),var(--error) 7%);color:var(--error)}
+#warnings>div{display:flex;align-items:center;gap:15px}#warnings a{padding:0}
+#status-board[data-stale]{opacity:.67}
+@media(max-width:1200px){.operations .ws-main{padding-inline:20px}.op-columns{grid-template-columns:minmax(498px,1.55fr) minmax(358px,1fr);gap:12px}.op-stats>div{padding-inline:14px}.operations :is(td,th){padding-inline:8px}.op-lane .op-counts{font-size:12px}.op-stats strong{font-size:24px}}

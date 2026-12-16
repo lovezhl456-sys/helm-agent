@@ -1,0 +1,32 @@
+body.workspace .ws-header:has(.helm-nav){padding-inline:clamp(18px,3vw,68px);gap:clamp(10px,1.45vw,28px)}
+body.workspace .ws-header nav.helm-nav,.app-bar nav.helm-nav{display:flex;align-items:center;gap:clamp(3px,.65vw,14px);overflow:visible;min-width:0;height:100%}
+.helm-nav .hn-group{display:inline-flex;align-items:center;gap:0;flex:none;height:100%;white-space:nowrap}
+body.workspace .ws-header .helm-nav .hn-group>a,.helm-nav .hn-trigger,.hn-agent{display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:7px 6px;border:0;border-radius:6px;font-size:14px;line-height:20px;background:transparent;color:var(--muted);font-weight:600;cursor:pointer;text-decoration:none}
+.helm-nav .hn-trigger{padding:7px 6px;min-width:22px}
+.helm-nav .hn-trigger:after{content:"";width:6px;height:6px;transform:translateY(-2px) rotate(45deg);border:solid currentColor;border-width:0 1.5px 1.5px 0}
+.helm-nav .hn-trigger[aria-expanded=true]:after{transform:translateY(1px) rotate(225deg)}
+.app-bar .helm-nav .hn-trigger{gap:9px;padding-inline:10px}
+body.workspace .ws-header .helm-nav .hn-group>a[aria-current],.helm-nav .hn-trigger[aria-expanded=true]{color:var(--accent);background:var(--accent-tint)}
+.helm-nav .hn-dropdown{position:fixed;z-index:999;display:grid;gap:2px;min-width:164px;padding:6px;border:1px solid var(--line);border-radius:10px;background:var(--surface);box-shadow:0 12px 36px #161a321c}
+.helm-nav .hn-dropdown[hidden],.hn-agent[hidden]{display:none!important}
+.helm-nav .hn-dropdown{max-height:calc(100dvh - 16px);overflow-y:auto;overscroll-behavior:contain}
+.helm-nav .hn-trigger{min-width:26px}
+body.workspace .ws-header .helm-nav .hn-dropdown a,.app-bar .helm-nav .hn-dropdown a{display:flex;align-items:center;min-height:36px;padding:8px 12px;border:0;border-radius:6px;color:var(--ink);font-size:13px;font-weight:500;text-decoration:none}
+body.workspace .ws-header nav.helm-nav a:hover,.helm-nav .hn-trigger:hover,.app-bar nav.helm-nav a:hover,.app-bar nav.helm-nav a[aria-current],.hn-agent:hover{background:var(--soft);color:var(--accent)}
+.helm-nav :is(a,button):focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.hn-agent{display:block;max-width:clamp(80px,12vw,240px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border:1px solid var(--line);font-size:13px}
+@media(max-width:1230px){body.workspace .ws-header:has(.helm-nav){gap:8px;padding-inline:14px}body.workspace .ws-header nav.helm-nav{gap:0}body.workspace .ws-header .helm-nav .hn-group>a{font-size:13px;padding-inline:4px}.helm-nav .hn-trigger{min-width:20px;padding-inline:4px}.hn-agent{max-width:110px}}
+/* 桌面缩放和分屏时让栏目在自己的区域横向滚动，避免盖住当前 Agent 和主题按钮。 */
+body.workspace .ws-header nav.helm-nav {
+  overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin;
+}
+body.workspace .ws-header :is(.theme-button,.dir-toggle,.ws-brand,.hn-agent){flex-shrink:0}
+@media(max-width:1060px) {
+  body.workspace .ws-header .hn-agent{max-width:96px}
+  body.workspace .ws-header:has(.helm-nav),body.workspace.dir-managed .ws-header:has(.helm-nav){
+    height:auto;min-height:56px;gap:8px;padding-inline:12px
+  }
+  body.workspace .ws-header nav.helm-nav{height:auto;flex-wrap:wrap;gap:1px 6px;padding-block:3px}
+  body.workspace .ws-header .helm-nav .hn-group{height:34px}
+  html:has(body.workspace){scroll-padding-top:84px}
+}

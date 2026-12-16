@@ -1,0 +1,158 @@
+{
+  "version": 1,
+  "name": "Agent 公共编排模板",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "接收问题",
+      "x": 50,
+      "y": 220,
+      "config": {
+        "sample": "请问退款什么时候到账？"
+      }
+    },
+    {
+      "id": "recall",
+      "type": "recall",
+      "name": "召回知识",
+      "x": 305,
+      "y": 100,
+      "config": {
+        "agentRole": "resources",
+        "parallelGroup": "entry",
+        "topK": "3",
+        "query": "{{question}}",
+        "libraries": [],
+        "contentTags": []
+      }
+    },
+    {
+      "id": "intent",
+      "type": "llm",
+      "name": "识别意图",
+      "x": 305,
+      "y": 340,
+      "config": {
+        "agentRole": "intent",
+        "parallelGroup": "entry",
+        "instruction": "识别用户当前问题最适合的业务意图。候选意图如下，按含义判断，只可返回其中的 id；不匹配时返回 other。\n$AGENT_INTENTS",
+        "template": "{{question}}",
+        "format": "structured",
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "intent": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "intent"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "id": "join",
+      "type": "converge",
+      "name": "汇合召回和意图",
+      "x": 565,
+      "y": 220,
+      "config": {}
+    },
+    {
+      "id": "binding",
+      "type": "flowSlot",
+      "name": "所选业务流程",
+      "x": 825,
+      "y": 100,
+      "config": {
+        "agentRole": "flow",
+        "workflowId": ""
+      }
+    },
+    {
+      "id": "answer",
+      "type": "llm",
+      "name": "生成会话答复",
+      "x": 1090,
+      "y": 220,
+      "config": {
+        "agentRole": "answer",
+        "instruction": "$AGENT_PERSONA\n请以当前消息和本轮实际执行结果为事实依据。历史消息只用于理解指代；当用户换了客户或订单，以本轮描述为准。检索到的是通用政策，只能作补充。只陈述业务结果直接证明的状态，未提供的信息应明确未知。",
+        "template": "本轮用户问题：{{nodes.start.question}}\n本轮实际选择的路径：{{nodes.join.routeDecision}}\n本轮取得的业务输出或资料：{{text}}\n可供参考的通用知识：{{nodes.recall.knowledgeText}}",
+        "format": "plain"
+      }
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "name": "返回答复",
+      "x": 1360,
+      "y": 220,
+      "config": {
+        "template": "{{text}}"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "start-recall",
+      "from": "start",
+      "port": "next",
+      "to": "recall"
+    },
+    {
+      "id": "start-intent",
+      "from": "start",
+      "port": "next",
+      "to": "intent"
+    },
+    {
+      "id": "recall-join",
+      "from": "recall",
+      "port": "next",
+      "to": "join"
+    },
+    {
+      "id": "intent-join",
+      "from": "intent",
+      "port": "next",
+      "to": "join"
+    },
+    {
+      "id": "join-binding",
+      "from": "join",
+      "port": "next",
+      "to": "binding",
+      "route": {
+        "kind": "intent",
+        "field": "intent",
+        "intent": "$binding",
+        "priority": 100
+      }
+    },
+    {
+      "id": "join-answer",
+      "from": "join",
+      "port": "next",
+      "to": "answer",
+      "route": {
+        "kind": "default"
+      }
+    },
+    {
+      "id": "binding-answer",
+      "from": "binding",
+      "port": "next",
+      "to": "answer"
+    },
+    {
+      "id": "answer-end",
+      "from": "answer",
+      "port": "next",
+      "to": "end"
+    }
+  ]
+}

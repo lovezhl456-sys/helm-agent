@@ -1,0 +1,1 @@
+{"stages":[{"targetBps":500},{"targetBps":2000},{"targetBps":5000},{"targetBps":10000}],"metrics":[{"metricId":"successRate","direction":"higher","minSamplesPerArm":1,"minObservationSec":0,"sampleUnit":"session","absoluteLimit":95,"maxRegressionBps":100}]}

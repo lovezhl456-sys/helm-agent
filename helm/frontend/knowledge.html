@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>知识库 · Helm</title><link rel="icon" href="data:,">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("model-ui-theme")||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light")}catch{}</script>
+<link rel="stylesheet" href="./styles.css?v=95f4bce4f1"><link rel="stylesheet" href="./workspace.css?v=03e853d52c"><link rel="stylesheet" href="./authoring.css"><link rel="stylesheet" href="./knowledge.css?v=6a3b144519">
+<script defer src="./catalog.js"></script><script defer src="./workspace.js?v=1155b436e0"></script><script defer src="./backend-client.js?v=2881feb0a5"></script><script defer src="./workspace-api.js?v=a64ae9e7f9"></script><script defer src="./quality-api.js?v=review-16"></script><link rel="stylesheet" href="./directory-controls.css?v=011-2"><script defer src="./directory-tree.js?v=33e3506a4a"></script><script defer src="./directory-entry.js?v=b20ab1500c"></script><script defer src="./directory-controls.js?v=a608538987"></script><link rel="stylesheet" href="./resource-impact.css?v=bb3b4a17b3"><script defer src="./resource-impact.js?v=c4a318b1ad"></script><script defer src="./resource-permissions.js?v=8904ab9401"></script>
+<script defer src="./knowledge.js?v=3bca4081ef"></script><link rel="stylesheet" href="./agent-resource.css?v=63f56c2177"><link rel="stylesheet" href="./helm-nav.css?v=235d202071"><script defer src="./helm-nav.js?v=73dcc1b87f"></script>
+<link rel="stylesheet" href="./directory-tree.css?v=6fe6fc8778"><link rel="stylesheet" href="./directory-shell.css?v=c3b464bfc3">
+<script defer src="./dialog-focus.js?v=f4abbffca2"></script>
+</head>
+<body class="workspace"><a class="skip" href="#content">跳到主要内容</a>
+<header class="ws-header"><a class="ws-brand" href="./workflows.html"><span class="brand-logo" data-glyph="flow"></span><strong>Helm</strong></a><nav aria-label="工作区导航"><a href="./agents.html">Agent</a><a href="./quality.html">质量工作台</a><a href="./workflows.html">工作流管理</a><a href="./logs.html">执行日志</a><a href="./mcp.html">MCP 工具</a><a href="./functions.html">函数管理</a><a href="./knowledge.html" aria-current="page">知识库</a><a href="./apis.html">API 管理</a></nav><button type="button" class="ws-icon theme-button" aria-label="切换主题"></button></header>
+<main class="ws-main" id="content"><div class="page-title"><h1>知识库</h1><button id="new-library" class="ws-primary" disabled><span data-glyph="plus"></span>新建知识库</button></div>
+<div class="kb-layout"><aside class="panel-surface"><div class="surface-bar"><h2>我的知识库</h2><span class="ws-muted" id="library-count"></span></div><div class="kb-side"><label class="ws-search"><span data-glyph="search"></span><input type="search" id="library-filter" aria-label="搜索知识库" placeholder="搜索库名、标签或 ID" maxlength="256"></label><div id="lib-nav" hidden><button id="lib-prev" class="ws-link" aria-label="上一页知识库">上一页</button><small id="lib-page" class="ws-muted"></small><button id="lib-next" class="ws-link" aria-label="下一页知识库">下一页</button></div><div id="libraries"></div></div></aside>
+<section class="panel-surface kb-main"><div id="kb-empty" class="kb-empty">选择或新建一个知识库，导入表格或维护 FAQ。</div><div id="kb-detail" hidden>
+<div class="kb-heading"><div><h2 id="library-title"></h2><small id="library-meta" class="ws-muted"></small></div><div class="kb-actions"><div id="kb-resource-impact"></div><button id="rename-library" class="ws-link">名称与标签</button><button id="delete-library" class="ws-link">移除</button></div></div>
+<div id="kb-detached" class="kb-note" role="status" hidden></div>
+<div class="kb-tabs"><button id="chunks-tab" aria-pressed="true">知识切片</button><button id="search-tab" aria-pressed="false">检索调试</button></div>
+<div id="kb-guard" class="kb-note" hidden></div>
+<div id="chunk-panel" class="kb-pad">
+  <div class="kb-tools">
+    <input type="search" id="chunk-filter" aria-label="在本库搜索切片" maxlength="256" placeholder="搜索 ID、问题、相似问或正文">
+    <button id="import-table" class="ws-secondary">导入表格</button><button id="new-faq" class="ws-primary">添加 FAQ</button>
+  </div>
+  <div class="kb-filters">
+    <select id="chunk-kind" aria-label="内容类型"><option value="">全部类型</option><option value="faq">FAQ</option><option value="table">表格切片</option></select>
+    <select id="chunk-active" aria-label="启用状态"><option value="">全部状态</option><option value="true">已启用</option><option value="false">已停用</option></select>
+    <input type="search" id="chunk-source" maxlength="256" aria-label="来源" placeholder="来源或工作表">
+    <input type="search" id="chunk-tags" aria-label="内容标签" placeholder="内容标签，逗号分隔">
+    <select id="chunk-sort" aria-label="切片排序"><option value="id">编号升序</option><option value="source">来源行序</option></select>
+    <button id="chunk-reset" class="ws-link">重置</button><button id="chunk-refresh" class="ws-link">刷新</button>
+  </div>
+  <div class="kb-actions kb-pages" id="kb-pages">
+    <span id="kb-count" aria-live="polite" class="ws-muted"></span>
+    <select id="chunk-size" aria-label="每页条数"><option value="20">20 条/页</option><option value="50" selected>50 条/页</option><option value="100">100 条/页</option></select>
+    <button class="ws-link" id="chunk-first">首页</button><button class="ws-link" id="chunk-prev">上一页</button>
+    <button class="ws-link" id="chunk-next">下一页</button><button class="ws-link" id="chunk-last">末页</button>
+    <input id="chunk-jump" type="number" min="1" step="1" aria-label="跳转页码"><button id="chunk-go" class="ws-link">跳转</button>
+  </div>
+  <p id="kb-notice" role="status"></p><div id="chunks"></div>
+</div>
+<form id="search-panel" class="kb-pad" hidden><div class="kb-query"><label>检索问题<input id="test-query" required maxlength="2000" placeholder="例如：钱什么时候回来？"></label><label>过滤内容标签<input id="test-tags" placeholder="退款，售后"></label><label>返回条数<input id="test-top" type="number" min="1" max="10" value="3" required></label><button class="ws-primary">运行检索</button></div><p class="ws-muted">当前知识库试检 · 只读，不执行工作流或外部操作 · 关键词 45% · 语义 55% · 本机 BGE 中文模型</p><div id="hits" tabindex="-1" aria-live="polite"></div></form>
+</div></section></div><p id="kb-status" role="status"></p></main>
+<dialog class="kb-dialog" id="kb-dialog"><form id="kb-form"><div class="kb-heading"><h2 id="dialog-title"></h2><button class="ws-icon" type="button" aria-label="关闭" id="close-dialog">×</button></div><div id="dialog-fields" class="kb-pad"></div><div class="kb-footer"><span id="dialog-error" role="status"></span><button type="button" class="ws-secondary" id="cancel-dialog">取消</button><button class="ws-primary" id="apply-dialog">保存</button></div></form></dialog><div class="ws-toast" id="ws-toast" role="status"></div></body></html>

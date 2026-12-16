@@ -1,0 +1,25 @@
+"use strict";
+module.exports=async({p,meta,go,button,$,assert,close,capture})=>{
+  await button("修复模式").click();
+  await $("#q-dialog[open]").waitFor();
+  assert.equal(await $("#q-form [name=repairMode] option").count(),2);
+  await close();
+  await button("新建修复").click();
+  await $("#q-form [name=objectKind]").waitFor();
+  assert.equal(await $("#q-form [name=objectKind] option").count(),9);
+  await $("#q-form [name=objectKind]").selectOption("mcp");
+  await $("#q-form [name=fieldPath]").selectOption("description");
+  await $("#q-form [name=expectedToolUse]").selectOption("skip");
+  await $("#q-form [name=fieldPath]").selectOption("inputSchema");
+  assert.equal(await $("#q-form [name=expectedToolUse]").count(),0);
+  assert.match(await $("#q-form").innerText(),/模拟返回不能证明工具调用成功/);
+  await capture("mcp-input-schema");
+  p.once("dialog",d=>d.accept());
+  await close();
+  if(!meta.repairId)return;
+  await go("repairs",{repairId:meta.repairId});
+  assert.match(await $("#q-main").innerText(),/自动修复/);
+  assert.match(await $("#q-main").innerText(),/候选内容/);
+  assert.ok(await p.getByRole("link",{name:"新建回归"}).count());
+  await capture("repair-detail");
+};

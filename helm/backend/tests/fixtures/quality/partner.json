@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "sourceSystem": "company-fixture",
+  "environment": "isolated",
+  "eventId": "evt-0042",
+  "correlationId": "inspection-42",
+  "occurredAt": "2026-12-11T02:20:00Z",
+  "externalAgentId": "aftercare",
+  "externalRunId": "run-2",
+  "sessionId": "session-1",
+  "turnId": "turn-2",
+  "sourceRevision": 17,
+  "releaseId": "candidate-release-9",
+  "artifactDigest": "sha256:2d0467bf954f49ef499c85a3360f2217374fdaeeb77b799715970fbb4e8b8a23",
+  "trace": {
+    "workflowId": "refund-review",
+    "nodeId": "lookup",
+    "instancePath": [
+      "main",
+      "refund-review",
+      "lookup",
+      "1"
+    ],
+    "edgeId": "to-response",
+    "sourceRef": "lookup.outputs.state",
+    "callId": "refund-call-2",
+    "attemptId": "attempt-1",
+    "selectedAttempt": true,
+    "inputRef": "fixture/lookup-request",
+    "responseRef": "fixture/lookup-accepted",
+    "resultSource": "simulated"
+  },
+  "outcome": {
+    "actionType": "refund",
+    "operationId": "R-8432",
+    "status": "succeeded",
+    "occurredAt": "2026-12-11T02:20:00Z"
+  },
+  "exposure": {
+    "experimentId": "experiment-3",
+    "stageId": "stage-2",
+    "arm": "B",
+    "releaseId": "candidate-release-9",
+    "executedAt": "2026-12-11T02:00:00Z"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "version": 4,
+  "restoredVersion": 8,
+  "baseJarSha256": "693257bd2f0b722092fed36997f1fe9f146ea590b5399fea5475e09a56fd5bf3",
+  "sample": "合成普通运行、Agent 调试、人工审批及断点，UUID 随每次启动生成。摘要仅在同一次迁移前后比较。",
+  "counts": {
+    "workflows": 2,
+    "agents": 1,
+    "agent_sessions": 1,
+    "agent_turns": 1,
+    "runs": 4,
+    "run_nodes": 15,
+    "taken_edges": 10,
+    "run_events": 49,
+    "model_calls": 2,
+    "approvals": 1
+  },
+  "graphDigest": "07b43e85e746622cd795270deac338bb280d260d17071bb5dd2c09a8e9f15d64"
+}

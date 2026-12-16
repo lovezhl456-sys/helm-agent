@@ -1,0 +1,262 @@
+{
+  "types": {
+    "recall": {"title": "知识召回", "fields": [{"key": "query", "default": "{{question}}"}, {"key": "topK", "default": "3"}]},
+    "converge": {"title": "汇合", "fields": []},
+    "flowSlot": {"title": "引用工作流", "fields": [{"key": "workflowId", "default": ""},{"key":"inputTemplate","default":"{{question}}"}]},
+    "flowInput": {"title": "流程输入", "fields": [{"key":"inputTemplate","default":"{{question}}"}]},
+    "flowOutput": {"title": "流程输出", "fields": [{"key": "template", "default": "{{text}}"}]},
+    "flowReturn": {"title": "流程结果", "fields": []},
+    "start": {
+      "title": "开始",
+      "fields": [
+        {
+          "key": "sample",
+          "default": "请查一下订单 A1024 的物流进度。"
+        }
+      ]
+    },
+    "end": {
+      "title": "结束",
+      "fields": [
+        {
+          "key": "template",
+          "default": "{{text}}"
+        }
+      ]
+    },
+    "llm": {
+      "title": "大模型",
+      "fields": [
+        {
+          "key": "instruction",
+          "default": "根据参考资料直接回答用户。"
+        },
+        {
+          "key": "template",
+          "default": "问题：{{question}}\n参考资料：{{text}}"
+        },
+        {
+          "key": "format",
+          "default": "plain",
+          "choices": [
+            "plain",
+            "list",
+            "json",
+            "structured"
+          ]
+        }
+      ]
+    },
+    "prompt": {
+      "title": "提示词模板",
+      "fields": [
+        {
+          "key": "template",
+          "default": "请整理以下内容：\n{{text}}"
+        }
+      ]
+    },
+    "knowledge": {
+      "title": "知识检索",
+      "fields": [
+        {
+          "key": "collection",
+          "default": "support",
+          "choices": [
+            "support",
+            "store"
+          ]
+        },
+        {
+          "key": "query",
+          "default": "{{question}}"
+        }
+      ]
+    },
+    "classify": {
+      "title": "问题分类",
+      "fields": [
+        {
+          "key": "rules",
+          "default": "订单 = 订单, 物流, 快递\n售后 = 退货, 退款, 换货"
+        },
+        {
+          "key": "fallback",
+          "default": "其他"
+        }
+      ]
+    },
+    "branch": {
+      "title": "条件分支",
+      "fields": [
+        {
+          "key": "field",
+          "default": "question"
+        },
+        {
+          "key": "operator",
+          "default": "contains",
+          "choices": [
+            "contains",
+            "equals",
+            "exists"
+          ]
+        },
+        {
+          "key": "match",
+          "default": "订单, 物流, 快递"
+        }
+      ]
+    },
+    "merge": {
+      "title": "合并文本",
+      "fields": [
+        {
+          "key": "separator",
+          "default": "lines",
+          "choices": [
+            "lines",
+            "paragraph",
+            "bullet"
+          ]
+        }
+      ]
+    },
+    "human": {
+      "title": "人工确认",
+      "fields": [
+        {
+          "key": "message",
+          "default": "请核对生成的答复，确认后继续。"
+        }
+      ]
+    },
+    "function": {"title":"Python 函数","fields":[{"key":"functionId","default":""},{"key":"functionVersion","default":""}]},
+    "api": {"title":"API 调用","fields":[{"key":"apiId","default":""}]},
+    "tool": {
+      "title": "工具调用",
+      "fields": [
+        {
+          "key": "tool",
+          "default": "order",
+          "choices": [
+            "order",
+            "hours",
+            "length"
+          ]
+        },
+        {
+          "key": "argument",
+          "default": "{{question}}"
+        }
+      ]
+    },
+    "variable": {
+      "title": "变量赋值",
+      "fields": [
+        {
+          "key": "key",
+          "default": "topic"
+        },
+        {
+          "key": "value",
+          "default": "{{question}}"
+        },
+        {
+          "key": "scope",
+          "default": "workflow",
+          "choices": ["workflow", "session", "message"]
+        }
+      ]
+    },
+    "text": {
+      "title": "文本处理",
+      "fields": [
+        {
+          "key": "operation",
+          "default": "trim",
+          "choices": [
+            "trim",
+            "orderId",
+            "lines"
+          ]
+        },
+        {
+          "key": "source",
+          "default": "{{text}}"
+        }
+      ]
+    }
+  },
+  "knowledge": {
+    "support": [
+      {
+        "keywords": [
+          "退货",
+          "退款",
+          "退换",
+          "换货",
+          "售后"
+        ],
+        "title": "售后与退换货",
+        "text": "签收后 7 天内可申请退货。请在订单详情里提交申请，并保留商品包装。"
+      },
+      {
+        "keywords": [
+          "物流",
+          "快递",
+          "配送",
+          "发货"
+        ],
+        "title": "配送说明",
+        "text": "发货后可在订单详情查看物流进度；如超过 48 小时未更新，可联系人工客服核实。"
+      },
+      {
+        "keywords": [
+          "门店",
+          "自提",
+          "营业",
+          "周六",
+          "周末"
+        ],
+        "title": "门店自提",
+        "text": "南山门店周一至周六 10:00–18:00 开放自提，到店请出示取件码。"
+      }
+    ],
+    "store": [
+      {
+        "keywords": [
+          "营业",
+          "开放",
+          "几点",
+          "时间",
+          "周六",
+          "周末",
+          "门店"
+        ],
+        "title": "南山店营业时段",
+        "text": "南山店周一至周六 10:00–18:00 营业，周日休息。"
+      },
+      {
+        "keywords": [
+          "取件",
+          "自提",
+          "证件",
+          "提货"
+        ],
+        "title": "自提凭证",
+        "text": "到店自提请出示订单取件码，店员核对后交付商品。"
+      }
+    ]
+  },
+  "orders": {
+    "A1024": {
+      "status": "已发货",
+      "detail": "快递已到达深圳分拨中心。"
+    },
+    "B2048": {
+      "status": "待自提",
+      "detail": "可凭取件码前往南山门店。"
+    }
+  }
+}

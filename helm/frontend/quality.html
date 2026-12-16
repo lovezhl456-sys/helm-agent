@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark"><link rel="icon" href="data:,">
+<title>质量工作台 · Helm</title>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("model-ui-theme")||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light")}catch{}</script>
+<link rel="stylesheet" href="./styles.css?v=95f4bce4f1"><link rel="stylesheet" href="./workspace.css?v=03e853d52c"><link rel="stylesheet" href="./quality.css?v=8eb621f7c3">
+<script defer src="./catalog.js"></script><script defer src="./backend-client.js?v=2881feb0a5"></script>
+<link rel="stylesheet" href="./model-evidence.css?v=4495b4e02e"><script defer src="./model-evidence.js?v=node-recovery-2"></script>
+<script defer src="./workspace-api.js?v=a64ae9e7f9"></script><script defer src="./workspace.js?v=1155b436e0"></script>
+<script defer src="./dialog-focus.js?v=f4abbffca2"></script>
+<script defer src="./quality-api.js?v=010-3"></script><script defer src="./quality.js?v=dea15605b3"></script>
+<script defer src="./quality-graph.js?v=013-coverage"></script>
+<script defer src="./quality-traffic.js?v=e5a2846334"></script><script defer src="./quality-inspection.js?v=0e5d709b6b"></script>
+<script defer src="./quality-outcomes.js?v=eebd9c102e"></script><script defer src="./quality-repairs.js?v=d498bb667a"></script>
+<script defer src="./quality-replay.js?v=088671a699"></script><script defer src="./quality-gates.js?v=ebb5a44b82"></script>
+<script defer src="./quality-compare.js?v=75dc8148a5"></script>
+<script defer src="./quality-experiments.js?v=4c0fb90136"></script><script defer src="./quality-stages.js?v=efd8cd583a"></script>
+<link rel="stylesheet" href="./quality-versions.css?v=7991e6445a">
+<script defer src="./quality-version-records.js?v=4fb7269212"></script><script defer src="./quality-versions.js?v=a4833ed15a"></script>
+<link rel="stylesheet" href="./helm-nav.css?v=235d202071"><script defer src="./helm-nav.js?v=73dcc1b87f"></script>
+</head>
+<body class="workspace quality"><a class="skip" href="#content">跳到主要内容</a>
+<header class="ws-header"><a class="ws-brand" href="./workflows.html"><span class="brand-logo" data-glyph="flow"></span><strong>Helm</strong></a>
+<nav aria-label="工作区导航"><a href="./agents.html">Agent</a><a href="./quality.html" aria-current="page" id="quality-home">质量工作台</a><a href="./workflows.html">工作流管理</a><a href="./logs.html">执行日志</a><a href="./mcp.html">MCP 工具</a><a href="./functions.html">函数管理</a><a href="./knowledge.html">知识库</a><a href="./apis.html">API 管理</a></nav>
+<button class="ws-icon theme-button" type="button" aria-label="切换主题"></button></header>
+<div class="q-shell">
+  <aside>
+    <section class="q-agent" aria-label="切换 Agent">
+      <label for="q-agent">当前 Agent</label>
+      <input type="search" id="q-agent-query" aria-label="查找 Agent" maxlength="256" placeholder="名称或完整 ID" autocomplete="off" disabled>
+      <select id="q-agent" disabled aria-label="当前 Agent"><option>正在加载…</option></select>
+      <div class="q-agent-pager">
+        <button id="q-agent-prev" class="ws-link" type="button" aria-label="上一页 Agent" hidden>上一页</button>
+        <span id="q-agent-count" role="status"></span>
+        <button id="q-agent-next" class="ws-link" type="button" aria-label="下一页 Agent" hidden>下一页</button>
+        <button id="q-agent-retry" class="ws-link" type="button" hidden>重试</button>
+      </div>
+    </section>
+    <div id="q-release" class="q-release"></div>
+    <nav id="q-nav" aria-label="质量工作台"></nav>
+    <a class="q-edit ws-link" id="q-edit" href="./agents.html" target="_blank" rel="noopener"><span data-glyph="flow"></span>配置 Agent ↗</a>
+  </aside>
+  <main id="content" tabindex="-1">
+    <header class="q-title"><div><h1 id="q-title" tabindex="-1">质量工作台</h1><span id="q-caption"></span></div>
+      <div class="q-actions"><div class="q-actions" id="q-tools"></div><button class="ws-secondary" id="q-refresh" type="button"><span data-glyph="history"></span>刷新</button></div>
+    </header>
+    <div id="q-notice" role="status" hidden></div>
+    <div id="q-main" aria-live="polite"></div>
+  </main>
+</div>
+<dialog id="q-dialog" aria-labelledby="q-dialog-title">
+  <form id="q-form"><div class="q-dialog-top"><h2 id="q-dialog-title"></h2>
+    <button type="button" id="q-expand" class="ws-icon" aria-label="全屏编辑" title="全屏编辑" aria-pressed="false">
+      <span data-glyph="fit"></span>
+      <svg class="ico q-restore" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="4" y="8" width="12" height="12" rx="2"/><path d="M8 8V4h12v12h-4"/></svg>
+    </button>
+    <button type="button" id="q-close" class="ws-icon" aria-label="关闭"><span data-glyph="close"></span></button></div>
+    <div class="q-dialog-body" id="q-fields"></div>
+    <div class="q-dialog-foot"><div id="q-form-error" role="alert"></div><button type="button" id="q-cancel" class="ws-secondary">取消</button><button type="submit" id="q-submit" class="ws-primary">保存</button></div>
+  </form>
+</dialog>
+<div class="ws-toast" id="ws-toast" role="status"></div>
+</body></html>

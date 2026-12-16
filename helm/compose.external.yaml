@@ -1,0 +1,28 @@
+name: helm-agent-external
+services:
+  frontend:
+    extends: {file: deploy/application.yaml, service: frontend}
+  nginx:
+    extends: {file: deploy/application.yaml, service: nginx}
+    depends_on:
+      frontend: {condition: service_healthy}
+      migrate: {condition: service_completed_successfully}
+  backend:
+    extends: {file: deploy/application.yaml, service: backend}
+    environment: {MODEL_UI_EXTERNAL_MYSQL: "1"}
+    network_mode: service:nginx
+    depends_on:
+      nginx: {condition: service_healthy}
+      migrate: {condition: service_completed_successfully}
+  migrate:
+    extends: {file: deploy/application.yaml, service: migrate}
+    environment: {MODEL_UI_EXTERNAL_MYSQL: "1"}
+    networks: [egress]
+networks:
+  static:
+    internal: true
+  data:
+    internal: true
+  egress: {}
+volumes:
+  private_data: {}

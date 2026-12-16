@@ -1,0 +1,30 @@
+Helm (Model UI) canvas drawing sources
+
+The canvas adapts drawing code from Wire Lab. The distributed, readable
+renderer source is helm/frontend/wire-renderers.js. Normal builds use this
+file. The game illustrations are in helm/frontend/canvas-controls.js.
+
+The rope solver, stardust, crystal beads, comet trails and port handshake artwork are adapted from
+AEmotionStudio/ComfyUI-EnhancedLinksandNodes, revision 3b61fb70f12b,
+GPL-3.0-or-later. See AEMOTION-LICENSE.txt.
+https://github.com/AEmotionStudio/ComfyUI-EnhancedLinksandNodes
+The upstream files are src/links/physics.ts, src/links/animations.ts
+and src/fx/assist.ts. Adaptations include removing TypeScript declarations,
+using the canvas clock and palette, and integrating local gesture handling.
+The Bezier geometry is from xyflow/xyflow, revision 6ec942fc6501, MIT.
+See XYFLOW-LICENSE.txt. https://github.com/xyflow/xyflow
+Copyright (c) 2019-2024 webkid GmbH. The adapter uses the four Position
+values locally and omits TypeScript declarations.
+
+Wire Lab supplies electric-arc.js, smart-routing.js, playground.js,
+the game illustrations in play-ui.js, the sampled-path adapters in
+effects.js and geometry.js, and the upstream adaptations in vendor/.
+The wire solver's host and state are scoped to each canvas.
+
+Optional renderer refresh from the repository root, with a compatible
+Wire Lab source directory (including vendor/) supplied separately:
+
+    python3 -B helm/backend/deploy/sync_wire_renderers.py /path/to/wirelab
+
+The script regenerates wire-renderers.js and copies both license texts.
+Review the resulting changes before distributing updated sources.

@@ -1,0 +1,105 @@
+workflow-canvas[data-editor] .surface {overflow:clip}
+workflow-canvas[data-editor] .canvas-skip {
+  position:absolute;z-index:8;left:12px;top:12px;padding:8px 12px;background:var(--wf-card);border-radius:6px;
+}
+workflow-canvas[data-editor] .canvas-skip:not(:focus) {clip-path:inset(100%);pointer-events:none}
+workflow-canvas[data-editor]:not([data-mode=select]) .node-remove {display:none}
+workflow-canvas .canvas-drawer {
+  top:10px;right:12px;left:auto;bottom:auto;z-index:10;
+  max-width:calc(100% - 24px);max-height:calc(100% - 20px);box-sizing:border-box;
+  border:0;background:none;box-shadow:none;color:var(--wf-ink);font-size:13px;
+}
+workflow-canvas .canvas-drawer[open] {width:328px;display:flex;flex-direction:column;align-items:flex-end}
+workflow-canvas .canvas-drawer > summary {
+  display:flex;align-items:center;justify-content:center;gap:8px;width:max-content;margin-left:auto;
+  list-style:none;border:1px solid var(--wf-border);background:var(--wf-tool);border-radius:8px;
+  padding:7px 10px;min-height:34px;line-height:1.2;white-space:nowrap;cursor:pointer;box-shadow:var(--wf-shadow);
+}
+workflow-canvas .canvas-drawer > summary::-webkit-details-marker {display:none}
+workflow-canvas .canvas-drawer > summary svg {width:16px;height:16px;color:var(--wf-accent)}
+workflow-canvas .canvas-drawer > summary i {width:6px;height:6px;margin:-3px 1px 0 2px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+workflow-canvas .canvas-drawer[open] > summary {border-color:var(--wf-accent);background:var(--wf-active)}
+workflow-canvas .canvas-drawer[open] > summary i {transform:rotate(225deg);margin-top:3px}
+workflow-canvas .canvas-drawer::details-content {min-height:0;width:100%;overflow:hidden}
+workflow-canvas .drawer-body {
+  width:100%;margin-top:5px;max-height:var(--drawer-max,calc(70dvh - 68px));overflow:auto;overscroll-behavior:contain;
+  background:var(--wf-tool);border:1px solid var(--wf-border);border-radius:10px;box-shadow:var(--wf-shadow);
+  scrollbar-width:thin;scrollbar-color:var(--wf-border) transparent;text-align:left;
+}
+workflow-canvas .drawer-tabs {display:flex;position:sticky;top:0;z-index:2;background:var(--wf-tool);border-bottom:1px solid var(--wf-line);padding:0 9px}
+workflow-canvas .drawer-tabs button {flex:1;font-size:12px;padding:10px 2px 8px;border-bottom:2px solid transparent;color:var(--wf-sub);font-weight:600}
+workflow-canvas .drawer-tabs [aria-selected=true] {border-color:var(--wf-accent);color:var(--wf-accent)}
+workflow-canvas .drawer-body [role=tabpanel] {padding:12px;display:grid;gap:12px}
+workflow-canvas .drawer-section {display:grid;gap:9px;padding-top:11px;border-top:1px solid var(--wf-line);min-width:0}
+workflow-canvas .drawer-field,workflow-canvas .drawer-range,workflow-canvas .drawer-label {display:grid;gap:6px;color:var(--wf-sub);font-weight:550;font-size:12px}
+workflow-canvas .drawer-choices {display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+workflow-canvas .canvas-drawer :is(.drawer-choices button,.drawer-button,.drawer-bookmarks button) {
+  padding:5px 9px;min-height:29px;border:1px solid var(--wf-line);border-radius:5px;background:var(--wf-soft);font-size:12px;font-weight:500
+}
+workflow-canvas .canvas-drawer :is(.drawer-choices,.drawer-games,.drawer-section) button[aria-pressed=true] {color:var(--wf-accent);border-color:var(--wf-accent);background:var(--wf-active)}
+workflow-canvas .drawer-range span {display:flex;align-items:center;justify-content:space-between}
+workflow-canvas .drawer-range output {font-family:var(--wf-mono);font-size:11px;color:var(--wf-accent)}
+workflow-canvas .canvas-drawer input[type=range] {margin:0;width:100%;padding:0;min-height:18px;accent-color:var(--wf-accent);cursor:pointer}
+workflow-canvas .drawer-check {display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer}
+workflow-canvas .drawer-check input {margin:0;width:14px;height:14px;min-height:0;accent-color:var(--wf-accent)}
+workflow-canvas .drawer-switches {display:flex;flex-wrap:wrap;gap:6px 13px}
+workflow-canvas .canvas-drawer [data-controls=arc],workflow-canvas .canvas-drawer [data-tuning] {display:grid;gap:8px}
+workflow-canvas .drawer-body .drawer-button {justify-self:start}
+workflow-canvas .canvas-drawer :is(select,input[type=text]) {font:inherit;color:var(--wf-ink);background:var(--wf-soft);border:1px solid var(--wf-border);padding:5px 6px;border-radius:5px;min-width:0;max-width:100%;min-height:30px}
+workflow-canvas .drawer-bookmarks {display:flex;gap:4px}workflow-canvas .drawer-bookmarks select {flex:1}
+workflow-canvas .canvas-drawer :is(.wire-context,.canvas-tools,.zoom-dock) {position:static;max-width:none;padding:0;gap:3px;display:flex;flex-wrap:wrap;align-items:center;background:none;border:0;box-shadow:none;overflow:visible}
+workflow-canvas .canvas-drawer :is(.canvas-tools,.zoom-dock) button {display:inline-flex;align-items:center;justify-content:center;gap:3px;width:auto;height:auto;min-height:30px;padding:4px 6px;font-size:11px}
+workflow-canvas .canvas-drawer :is(.canvas-tools,.zoom-dock) button svg {width:15px;height:15px}
+workflow-canvas .canvas-drawer .wire-context {padding-bottom:8px;border-bottom:1px solid var(--wf-line);border-radius:0}
+workflow-canvas .canvas-drawer [data-slot=context]:has(> [hidden]) {display:none}
+workflow-canvas .canvas-drawer .wire-context strong {display:inline;padding-left:0}
+workflow-canvas .canvas-drawer :is(button,input):disabled {opacity:.45}
+workflow-canvas .drawer-games {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+workflow-canvas .drawer-games button {padding:9px;border:1px solid var(--wf-line);border-radius:7px;background:var(--wf-soft);text-align:left}
+workflow-canvas .drawer-games strong,workflow-canvas .drawer-games small {display:block}
+workflow-canvas .drawer-games strong {font-size:13px;color:var(--wf-ink)}workflow-canvas .drawer-games small {margin-top:3px;line-height:1.45;color:var(--wf-sub);font-size:11px}
+workflow-canvas .canvas-drawer [hidden] {display:none!important}
+workflow-canvas .edge-plus {position:absolute;z-index:6;display:grid;place-items:center;width:23px;height:23px;transform:translate(-50%,-50%);padding:0;border:1px solid var(--wf-accent);border-radius:50%;background:var(--wf-tool);color:var(--wf-accent);box-shadow:var(--wf-shadow);font:600 18px/1 system-ui}
+workflow-canvas .port.near-link::before {outline:2px solid var(--wf-accent);outline-offset:3px}
+workflow-canvas .trace-dim {opacity:.26}workflow-canvas .trace-line .edge-visible {stroke-width:4;opacity:1}
+workflow-canvas .flow-indicator polygon {fill:var(--tone);stroke:var(--wf-card);stroke-width:.7}
+workflow-canvas.dash-wire .wire-group .edge-visible {stroke-dasharray:6 7}
+@media(prefers-reduced-motion:no-preference){
+  workflow-canvas.dash-wire:not([data-observing]) .edge-visible,workflow-canvas.dash-wire[data-observing] .current-edge .edge-visible {animation:mui-wire-dash .75s linear infinite}
+}
+@keyframes mui-wire-dash {to{stroke-dashoffset:-26}}
+workflow-canvas.dash-wire[data-observing] .wire-group.taken:not(.current-edge) .edge-visible {stroke-dasharray:none}
+workflow-canvas .wire-lens {pointer-events:none}
+workflow-canvas .lens-bg {fill:var(--wf-canvas);opacity:.94}
+workflow-canvas .lens-ring {fill:none;stroke:var(--wf-accent);stroke-width:1.5}
+workflow-canvas .wire-lens text {font:11px system-ui;fill:var(--wf-ink);stroke:var(--wf-card);stroke-width:3;paint-order:stroke}
+workflow-canvas .play-layer {position:absolute;inset:0;width:100%;height:100%;z-index:6;pointer-events:none;overflow:hidden;stroke-linejoin:round;stroke-linecap:round}
+workflow-canvas .wf-node.play-lit {border-color:var(--tone);box-shadow:0 0 0 3px color-mix(in srgb,var(--tone) 32%,transparent),0 0 27px color-mix(in srgb,var(--tone) 40%,transparent);background:color-mix(in srgb,var(--tone) 18%,var(--wf-card))}
+workflow-canvas .wf-node.play-lit .node-icon {background:var(--tone);color:var(--wf-card)}
+workflow-canvas[data-game]:not([data-game=""]) :is(.surface,.node-main,.port,.edge-hit) {cursor:crosshair}
+workflow-canvas[data-game]:not([data-game=""]) .node-remove {visibility:hidden}
+workflow-canvas .play-layer :is(.game-line,.ink-line,.ink-halo,.ink-glints,.signal-tail,.bolt-tail) {fill:none;stroke:currentColor;stroke-width:2}
+workflow-canvas .play-layer :is(.game-core,.game-target) {fill:var(--wf-tool);stroke:currentColor;stroke-width:3;filter:drop-shadow(0 0 3px currentColor)}
+workflow-canvas .play-layer :is(.signal-tail,.bolt-tail){stroke-width:5;filter:drop-shadow(0 0 4px currentColor)}
+workflow-canvas .play-layer .elastic {stroke-width:4}
+workflow-canvas .well-halo {fill:color-mix(in srgb,currentColor 13%,transparent);stroke:currentColor;stroke-width:1;stroke-dasharray:3 8}
+workflow-canvas .radar-shell {fill:color-mix(in srgb,currentColor 7%,transparent);stroke:currentColor;stroke-width:3}
+workflow-canvas .game-radar .game-line {opacity:.58}
+workflow-canvas .play-layer .ink-halo {stroke-width:11;opacity:.37;filter:blur(4px)}
+workflow-canvas .play-layer .ink-line {stroke-width:3.5}
+workflow-canvas .play-layer .ink-glints {stroke-width:4;stroke:var(--wf-ink)}
+workflow-canvas .game-label {fill:currentColor;stroke:var(--wf-tool);stroke-width:3;paint-order:stroke;text-anchor:middle;font:bold 17px var(--wf-mono)}
+@media(max-width:700px){
+  workflow-canvas .canvas-drawer {top:7px;right:7px;max-width:calc(100% - 14px)}
+  workflow-canvas .canvas-drawer > summary {min-height:36px}
+  workflow-canvas .canvas-drawer :is(.drawer-choices button,.drawer-button,.drawer-games button,.drawer-bookmarks button) {min-height:34px}
+}
+workflow-canvas .canvas-drawer [data-slot=context] {padding:7px 10px 0}
+workflow-canvas .continue-marker {position:absolute;z-index:6;transform:translate(-50%,-50%);display:flex;align-items:center;gap:5px;padding:4px 4px 4px 9px;background:var(--wf-tool);border:1px dashed var(--wf-accent);color:var(--wf-accent);font-size:11px;border-radius:6px;white-space:nowrap}
+workflow-canvas .continue-marker.ready {background:var(--wf-active);border-style:solid;box-shadow:0 0 0 3px color-mix(in srgb,var(--wf-accent) 20%,transparent)}
+workflow-canvas .continue-marker button {padding:1px 4px}
+@media(pointer:coarse){workflow-canvas .edge-hit {stroke-width:30}}
+workflow-canvas .game-title {display:flex;align-items:center;gap:7px}
+workflow-canvas .game-title svg {width:33px;height:26px;flex:none}
+workflow-canvas .game-title path {fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+workflow-canvas .game-title circle {fill:currentColor;stroke:var(--wf-tool);stroke-width:.8}

@@ -1,0 +1,11 @@
+[
+  {"objectKind":"persona","nodeId":"answer","fieldPath":"persona","after":"严格根据订单回执答复。"},
+  {"objectKind":"prompt","nodeId":"answer","fieldPath":"instruction","after":"明确区分已受理与已到账。"},
+  {"objectKind":"intentEdge","edgeId":"to-status","fieldPath":"description","after":"用户查询退款，未要求发起新退款。"},
+  {"objectKind":"ruleEdge","edgeId":"vip-check","fieldPath":"priority","after":25},
+  {"objectKind":"workflow","edgeId":"to-end","fieldPath":"to","after":"end2"},
+  {"objectKind":"api","nodeId":"lookup","fieldPath":"outputs","after":[{"name":"state","path":"data.state","type":"string","required":true}]},
+  {"objectKind":"mcp","nodeId":"answer","fieldPath":"description","toolName":"lookup","after":"查询业务状态。"},
+  {"objectKind":"python","nodeId":"refund","fieldPath":"code","after":"def main(amount):\n    return {'amount': amount}"},
+  {"objectKind":"knowledge","nodeId":"recall","fieldPath":"contentTags","after":["退款"]}
+]

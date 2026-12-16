@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
+<title>Agent 工作区 · Helm</title><link rel="icon" href="data:,">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("model-ui-theme")||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light")}catch{}</script>
+<link rel="stylesheet" href="./styles.css?v=95f4bce4f1"><link rel="stylesheet" href="./workspace.css?v=03e853d52c">
+<script defer src="./catalog.js?v=node-recovery-2"></script><script defer src="./edge-routes.js"></script><script defer src="./workflow.js?v=2b4fe43951"></script><script defer src="./backend-client.js?v=2881feb0a5"></script>
+<link rel="stylesheet" href="./model-evidence.css?v=4495b4e02e"><script defer src="./model-evidence.js?v=node-recovery-2"></script><script defer src="./workspace-api.js?v=a64ae9e7f9"></script><script defer src="./workspace.js?v=1155b436e0"></script><script defer src="./scenario-picker.js"></script><script defer src="./agent-persona.js?v=df83cc4fbd"></script><script defer src="./agent-resource-dialog.js?v=3f483a0742"></script><script defer src="./resource-permissions.js?v=8904ab9401"></script>
+<script defer src="./agent-picker.js?v=1934102291"></script><script defer src="./agent-sources.js?v=013"></script><link rel="stylesheet" href="./directory-controls.css?v=011-2"><script defer src="./directory-tree.js?v=33e3506a4a"></script><script defer src="./directory-entry.js?v=b20ab1500c"></script><script defer src="./directory-controls.js?v=a608538987"></script><script defer src="./agents.js?v=71f8179129"></script>
+<link rel="stylesheet" href="./agents.css?v=9a67539b7c">
+<script defer src="./agent-desktop.js?v=175174fbfc"></script>
+<link rel="stylesheet" href="./agent-resource.css?v=63f56c2177">
+<script defer src="./agent-release-summary.js?v=bb1314fbc3"></script><link rel="stylesheet" href="./helm-nav.css?v=235d202071"><script defer src="./helm-nav.js?v=73dcc1b87f"></script>
+<link rel="stylesheet" href="./directory-tree.css?v=6fe6fc8778"><link rel="stylesheet" href="./directory-shell.css?v=c3b464bfc3">
+<script defer src="./dialog-focus.js?v=f4abbffca2"></script>
+</head><body class="workspace"><a class="skip" href="#content">跳到主要内容</a>
+<header class="ws-header"><a class="ws-brand" href="./workflows.html"><span class="brand-logo" data-glyph="flow"></span><strong>Helm</strong></a>
+<nav aria-label="工作区导航"><a href="./agents.html" aria-current="page">Agent</a><a href="./quality.html">质量工作台</a><a href="./workflows.html">工作流管理</a><a href="./logs.html">执行日志</a><a href="./mcp.html">MCP 工具</a><a href="./functions.html">函数管理</a><a href="./knowledge.html">知识库</a><a href="./apis.html">API 管理</a></nav>
+<button class="ws-icon theme-button" type="button" aria-label="切换主题"></button></header>
+<main id="content">
+<section class="ws-main" id="agent-list-page"><div class="page-title"><div><h1>Agent 管理</h1><p>管理会话助手及其专属工作流。</p></div><div class="ag-actions"><button type="button" class="ws-secondary" id="open-template" disabled>公共编排模板</button><button type="button" class="ws-primary" id="new-agent" disabled><span data-glyph="plus"></span>新建 Agent</button></div></div>
+<section class="panel-surface"><div class="surface-bar"><h2>我的 Agent</h2><label class="ws-search"><span data-glyph="search"></span><input id="agent-q" type="search" placeholder="搜索 Agent" aria-label="搜索 Agent"></label></div><div id="agents" class="ag-cards"></div></section></section>
+<section id="agent-editor" hidden><div class="ag-top"><div class="ag-title-group"><a class="ws-link" href="./agents.html" aria-label="返回 Agent 列表">Agent 列表</a><span class="ag-title-separator" aria-hidden="true">/</span><h1 id="agent-title">Agent 配置</h1></div><div class="ag-actions"><a class="ws-secondary" id="agent-versions" target="_blank" rel="noopener" title="在新标签页查看版本与回归证据">版本中心 ↗</a><a class="ws-secondary" id="agent-quality" target="_blank" rel="noopener">质量工作台 ↗</a><a class="ws-secondary" id="agent-canvas" target="_blank" rel="noopener" title="在新标签页查看主工作流">查看主工作流 ↗</a><a class="ws-link" id="template-canvas" target="_blank" rel="noopener" title="在新标签页查看公共模板">公共模板 ↗</a><button class="ws-secondary" id="sync-agent" disabled>同步模板</button><button class="ws-primary" id="save-agent" disabled>保存并生成</button></div></div>
+<div class="ag-tabs"><button id="tab-config">配置</button><button id="tab-chat">会话调试</button></div>
+<div class="ag-columns"><div class="ag-config-column"><div class="ag-config-head"><h2>Agent 配置</h2><span id="config-version"></span></div>
+<div id="config-load" class="ag-load" role="status" hidden></div>
+<nav class="ag-section-nav" aria-label="配置分区">
+<button type="button" aria-controls="persona-home">人设</button><button type="button" aria-controls="opening-section">开场白</button><button type="button" aria-controls="preprocessor-section">前置工作流</button><button type="button" aria-controls="library-section">知识库</button><button type="button" aria-controls="tool-section">MCP 工具</button><button type="button" aria-controls="flow-section">业务流程</button>
+</nav>
+<section id="config-side" aria-label="配置"><label class="ag-field">Agent 名称<input id="ag-name" maxlength="100" aria-describedby="config-status" required></label>
+<div id="persona-home"><section id="persona-editor" aria-labelledby="persona-heading">
+  <header class="persona-head"><h2 id="persona-heading" tabindex="-1">人设</h2><div class="persona-actions">
+    <button type="button" id="persona-templates"><span data-glyph="stack"></span>选择模板</button>
+    <button type="button" id="persona-expand" aria-haspopup="dialog"><span data-glyph="fit"></span><span>全屏编辑</span></button>
+  </div></header>
+  <div class="persona-sheet"><div class="persona-toolbar" role="group" aria-label="选择人设模块"><span class="persona-toolbar-title">模块选择</span><div id="persona-chips"></div></div>
+  <div id="persona-sections"></div>
+  <footer class="persona-footer"><span id="persona-error" role="alert"></span><output id="persona-count" aria-label="全部模块字数" title="全部模块正文的总字数，包含停用模块" aria-live="off"></output></footer></div>
+</section></div>
+<label class="ag-field" id="opening-section">开场白<textarea id="ag-opening" maxlength="2000" rows="2" placeholder="新会话的第一条消息"></textarea></label>
+<details id="preprocessor-section" open><summary>前置工作流</summary><p class="ag-preprocessor-help">启用的通用工作流在每条消息进入场景前并行执行，结果写入本轮系统变量。</p><div id="preprocessor-choices" class="ag-bindings"></div><a class="ws-link ag-preprocessor-link" href="./workflows.html?kind=general" target="_blank" rel="noopener">管理通用工作流 ↗</a></details>
+<details id="library-section" open><summary>知识库</summary><div id="lib-choices" class="ag-bindings"></div></details>
+<details id="tool-section" open><summary>MCP 工具</summary><div id="tool-choices" class="ag-bindings"></div></details>
+<details id="flow-section" open><summary>业务流程</summary><div id="flow-choices" class="ag-bindings"></div></details>
+<details><summary>更多设置</summary><small>预留设置入口</small></details>
+</section><p role="status" id="config-status"></p></div>
+<div id="ag-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="配置栏宽度" aria-controls="config-side" aria-valuemin="0" aria-valuemax="100" aria-valuenow="57" title="拖动或用左右方向键调整栏宽，双击或按 Enter 恢复默认"></div>
+<section id="chat-side" aria-label="会话调试"><div class="ag-chat-head"><h2>会话调试</h2><div class="ag-actions"><select id="session-picker" aria-label="调试会话"></select><button id="new-session" class="ws-secondary" disabled>新会话</button></div></div>
+<div id="chat-load" class="ag-load" role="status" hidden></div><div id="chat-messages" aria-live="polite"></div>
+<div id="history-gap" role="status" hidden><strong>历史记录不完整 · 只读</strong><span>部分调试记录已过期。请新建会话，再核实订单和操作。</span></div>
+<p id="chat-save-hint" role="status" hidden>可先写草稿。请保存并生成主工作流后再发送。</p>
+<form id="message-form"><label class="ag-field"><span class="ag-composer-heading"><span>调试消息</span><small id="send-shortcut" aria-hidden="true"></small></span><textarea id="chat-input" rows="2" maxlength="12000" placeholder="输入消息，调试当前 Agent" disabled></textarea></label><button class="ws-primary" type="submit" id="send-turn" disabled>发送</button></form><p id="chat-status" role="status"></p></section></div></section>
+<p id="list-status" class="ag-error ws-main" hidden role="alert"></p>
+<dialog id="agent-create" class="ws-dialog" aria-labelledby="create-title"><form id="create-form"><div class="dialog-heading"><h2 id="create-title">新建 Agent</h2><button type="button" id="dismiss-create" class="ws-icon" aria-label="关闭">×</button></div><label>Agent 名称<input id="create-name" maxlength="100" required autocomplete="off" aria-describedby="create-error"></label><p id="create-pending" role="status" hidden>正在创建。关闭后会继续创建并留在列表页。</p><div class="dialog-actions"><button id="commit-create" class="ws-primary">创建并配置</button></div><p class="ag-error" id="create-error" role="alert"></p></form></dialog>
+</main><dialog id="ag-resource-dialog" aria-labelledby="ag-resource-title" aria-describedby="ag-resource-name">
+  <header class="resource-heading"><div><h2 id="ag-resource-title"></h2><p id="ag-resource-name"></p></div>
+    <button type="button" id="ag-resource-return" class="ws-secondary" autofocus>返回 Agent</button></header>
+  <p id="ag-resource-status" role="status" hidden></p>
+  <div id="ag-resource-body"></div>
+</dialog>
+<dialog id="persona-fullscreen" aria-labelledby="persona-heading"></dialog>
+<dialog id="persona-template-dialog" class="ws-dialog" aria-labelledby="persona-template-title"><div class="dialog-heading"><h2 id="persona-template-title">选择人设模板</h2><button type="button" class="ws-icon" aria-label="关闭模板选择" id="persona-template-close">×</button></div>
+<label class="ag-field">模板<select id="persona-template-list"></select></label><div id="persona-template-preview"></div>
+<p class="ws-muted">应用后会替换当前人设草稿。</p><div class="dialog-actions"><button class="ws-secondary" id="persona-template-cancel" type="button">取消</button><button class="ws-primary" id="persona-template-apply" type="button">应用模板</button></div></dialog>
+<div class="ws-toast" id="ws-toast" role="status"></div></body></html>

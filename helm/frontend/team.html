@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
+<title>团队成员 · Helm</title><link rel="icon" href="data:,">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("model-ui-theme")||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light")}catch{}</script>
+<link rel="stylesheet" href="./styles.css?v=95f4bce4f1"><link rel="stylesheet" href="./workspace.css?v=03e853d52c"><link rel="stylesheet" href="./team.css?v=8758c3c0e9">
+<script defer src="./catalog.js"></script><script defer src="./backend-client.js?v=2881feb0a5"></script><script defer src="./workspace.js?v=1155b436e0"></script>
+<link rel="stylesheet" href="./helm-nav.css?v=235d202071"><script defer src="./helm-nav.js?v=73dcc1b87f"></script>
+<script defer src="./team.js?v=c90b71db2b"></script><script defer src="./dialog-focus.js?v=f4abbffca2"></script>
+</head>
+<body class="workspace">
+<a class="skip" href="#content">跳到主要内容</a>
+<header class="ws-header"><a class="ws-brand" href="./workflows.html"><span class="brand-logo" data-glyph="flow"></span><strong>Helm</strong></a>
+<nav aria-label="工作区导航"><a href="./overview.html">工作台</a><a href="./agents.html">Agent</a></nav>
+<button class="ws-icon theme-button" type="button" aria-label="切换主题"></button></header>
+<main id="content" class="ws-main">
+ <header class="page-title"><div><h1>团队成员</h1><p id="team-context">正在核对工作区身份…</p></div>
+ <div class="tm-actions"><button id="logout" class="ws-secondary" hidden>退出登录</button><button id="invite" class="ws-primary" hidden>＋ 邀请成员</button></div></header>
+ <p id="message" role="status" hidden></p>
+ <section class="panel-surface tm-login" id="personal" hidden><h2>当前为单人工作区</h2><p>启用团队需要为独立工作区配置管理员初始化文件。已有发布版本和放量审批保持不变。</p><a class="ws-link" href="./workflows.html">返回工作流管理</a></section>
+ <form class="panel-surface tm-login" id="signin" hidden>
+   <h2>登录团队工作区</h2><input type="text" hidden autocomplete="username" value="Helm"><label>个人访问密钥<input id="access-key" type="password" required maxlength="512" autocomplete="current-password" placeholder="输入管理员单独交付的密钥"></label>
+   <p class="ws-muted">密钥只用于登录。关闭共享设备前，请退出本工作区。</p><button class="ws-primary">登录</button>
+ </form>
+ <div id="team-home" hidden>
+ <nav id="team-tabs" aria-label="团队工作区"></nav>
+ <section id="members" class="panel-surface" hidden>
+   <div class="surface-bar"><h2>成员与授权</h2><label class="ws-search"><span data-glyph="search"></span><input type="search" id="member-search" aria-label="搜索成员" placeholder="查找成员或编号"></label></div>
+   <div class="tm-policy"><label><input id="separate" type="checkbox">申请人与放量审核人必须不同</label><span class="ws-muted">关闭后，之前受保护的申请仍需其他人审批。</span><button class="ws-link" id="save-policy">保存规则</button></div>
+   <div id="member-list" role="region" aria-label="成员列表" tabindex="0"></div>
+ </section>
+ <section id="tasks" class="panel-surface" hidden>
+   <div class="surface-bar"><h2>待办与交接</h2><div class="tm-actions"><button class="ws-link" id="refresh-tasks">刷新</button><button class="ws-primary" id="new-task">交接任务</button></div></div>
+   <div id="task-list" role="region" aria-label="交接记录" tabindex="0"></div>
+ </section>
+ <section id="history" class="panel-surface" hidden>
+   <div class="surface-bar"><h2>操作记录</h2><span class="ws-muted">按本机时间显示</span></div>
+   <form id="audit-filter" class="tm-filters">
+    <label>成员<select id="actor"></select></label><label>对象编号<input id="object-id" placeholder="输入完整编号"></label>
+    <label>开始日期<input type="date" id="since"></label><label>截止日期<input type="date" id="until"></label>
+    <button class="ws-primary">查找</button>
+   </form><div id="audit-list" role="region" aria-label="操作记录列表" tabindex="0"></div><button id="more" class="ws-link" hidden>加载更多</button>
+ </section>
+ <section id="profile" class="panel-surface tm-login" hidden><h2>我的权限</h2><div id="profile-info"></div></section>
+ </div>
+</main>
+<dialog class="ws-dialog" id="member-modal" aria-labelledby="member-title"><form id="member-form">
+ <header class="dialog-heading"><h2 id="member-title">邀请成员</h2><button class="ws-icon" type="button" data-close aria-label="关闭">×</button></header>
+ <div class="tm-modal-body">
+ <div class="tm-actions"><label class="tm-name">成员名称<input id="member-name" required maxlength="100"></label>
+ <label><input id="active" type="checkbox" checked>启用访问</label></div>
+ <fieldset><legend>明确授予的权限</legend><div id="actions"></div></fieldset>
+ <fieldset><legend>可操作对象</legend><p class="ws-muted">可按名称查找，也可粘贴编号。留空表示无权访问。Agent 授权同时覆盖对应主图。</p><div id="scopes"></div></fieldset>
+ <label>变更说明<input id="reason" maxlength="240" placeholder="例如接手售后退款复核" required></label>
+ <label id="rotate-row"><input id="rotate" type="checkbox">重置访问密钥，原密钥立即失效</label>
+ <p id="grant-preview" aria-live="polite"></p><div id="member-error" class="ws-error" role="alert"></div>
+ </div>
+ <footer class="dialog-actions"><button type="button" class="ws-secondary" data-close>取消</button><button class="ws-primary" id="commit">保存权限</button></footer>
+</form></dialog>
+<dialog class="ws-dialog" id="scope-modal" aria-labelledby="scope-title">
+ <header class="dialog-heading"><h2 id="scope-title">选择授权对象</h2><button class="ws-icon" type="button" data-close aria-label="关闭选择窗口">×</button></header>
+ <form id="scope-search" class="tm-actions">
+  <input id="scope-query" type="search" autocomplete="off" placeholder="按名称或编号查找" aria-label="按名称或编号查找" maxlength="100">
+  <button class="ws-secondary">查找</button>
+ </form>
+ <div id="scope-chosen" class="tm-actions"><span id="scope-size" role="status"></span><button type="button" id="scope-clear" class="ws-link">清空选择</button></div>
+ <div class="tm-modal-body" id="scope-options" role="group" aria-labelledby="scope-title"></div>
+ <div class="tm-actions" id="scope-pager"><button class="ws-link" id="scope-prev">上一页</button><span id="scope-page" aria-live="polite"></span><button class="ws-link" id="scope-next">下一页</button></div>
+ <footer class="dialog-actions"><button type="button" class="ws-secondary" data-close>取消</button><button class="ws-primary" id="scope-apply">确认选择</button></footer>
+</dialog>
+<dialog class="ws-dialog" id="key-modal" aria-labelledby="key-title">
+ <h2 id="key-title">请单独交付访问密钥</h2>
+ <p>仅此处显示一次。不要放进工作流、日志、群聊或共享文档。</p>
+ <form method="dialog" autocomplete="off"><input type="text" hidden autocomplete="username" value="Helm"><label>本次密钥<input id="secret" readonly type="password" autocomplete="new-password"></label></form>
+ <div class="dialog-actions"><button type="button" id="reveal" class="ws-link">显示密钥</button><button id="copy" class="ws-secondary">复制密钥</button><button class="ws-primary" data-close>已保存，关闭</button></div>
+</dialog>
+<dialog class="ws-dialog" id="task-modal" aria-labelledby="task-title"><form id="task-form">
+ <header class="dialog-heading"><h2 id="task-title">交接任务</h2><button type="button" aria-label="关闭" class="ws-icon" data-close>×</button></header>
+ <div class="tm-modal-body">
+ <label>对象类型<select id="task-kind"><option value="approval">放量申请</option><option value="repair">修复单</option><option value="inspection">巡检</option><option value="batch">回归批次</option><option value="gate">准入报告</option></select></label>
+ <label>对象编号<input id="task-id" required></label>
+ <label>对应修订<input id="task-revision" type="number" min="1" step="1" required></label>
+ <label>接手人编号<input id="task-owner" required list="reviewer-choices"><datalist id="reviewer-choices"></datalist></label>
+ <p id="review-availability" class="ws-muted" role="status"></p>
+ <label>交接说明<textarea id="handover-note" required maxlength="500" rows="3"></textarea></label>
+ <p class="ws-muted">交接不会改变原申请人、审核权限、候选内容或流量。</p>
+ <p id="handover-error" class="ws-error" role="alert"></p>
+ </div>
+ <footer class="dialog-actions"><button type="button" class="ws-secondary" data-close>取消</button><button class="ws-primary">确认交接</button></footer>
+</form></dialog>
+</body></html>

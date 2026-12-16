@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
+<title>工作流管理 · Helm</title><link rel="icon" href="data:,">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("model-ui-theme")||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light")}catch{}</script>
+<link rel="stylesheet" href="./styles.css?v=95f4bce4f1"><link rel="stylesheet" href="./workspace.css?v=03e853d52c">
+<script defer src="./catalog.js?v=010"></script><script defer src="./edge-routes.js?v=review-16"></script><script defer src="./workflow.js?v=2b4fe43951"></script><script defer src="./backend-client.js?v=2881feb0a5"></script><script defer src="./workspace-api.js?v=a64ae9e7f9"></script><script defer src="./workspace.js?v=1155b436e0"></script><link rel="stylesheet" href="./template-check.css?v=010"><script defer src="./template-check.js?v=010"></script><script defer src="./scenario-picker.js?v=010"></script><link rel="stylesheet" href="./directory-controls.css?v=011-2"><script defer src="./directory-tree.js?v=33e3506a4a"></script><script defer src="./directory-entry.js?v=b20ab1500c"></script><script defer src="./directory-controls.js?v=a608538987"></script><link rel="stylesheet" href="./workflows-views.css?v=83956d1fc3">
+<script defer src="./canvas-instances.js?v=preview-1"></script><script defer src="./resource-permissions.js?v=8904ab9401"></script>
+<script defer src="./workflows-views.js?v=b7ea0109c0"></script><script defer src="./workflows.js?v=2572f188c0"></script>
+<link rel="stylesheet" href="./scenarios.css?v=general-context">
+<link rel="stylesheet" href="./helm-nav.css?v=235d202071"><script defer src="./helm-nav.js?v=73dcc1b87f"></script>
+<link rel="stylesheet" href="./directory-tree.css?v=6fe6fc8778"><link rel="stylesheet" href="./directory-shell.css?v=c3b464bfc3">
+<script defer src="./dialog-focus.js?v=f4abbffca2"></script>
+</head><body class="workspace"><a class="skip" href="#content">跳到主要内容</a>
+<header class="ws-header"><a class="ws-brand" href="./workflows.html"><span class="brand-logo" data-glyph="flow"></span><strong>Helm</strong></a>
+<nav aria-label="工作区导航"><a href="./agents.html">Agent</a><a href="./quality.html">质量工作台</a><a href="./workflows.html" aria-current="page">工作流管理</a><a href="./logs.html">执行日志</a><a href="./mcp.html">MCP 工具</a><a href="./functions.html">函数管理</a><a href="./knowledge.html">知识库</a><a href="./apis.html">API 管理</a></nav>
+<button class="ws-icon theme-button" type="button" aria-label="切换主题"></button></header>
+<main id="content" class="ws-main"><div class="page-title"><div><h1>工作流管理</h1><p>管理独立画布，按归属和用途筛选，核对本修订的运行记录。</p></div><div class="workflow-create-actions"><a class="ws-secondary" href="./templates.html">场景模板</a><button id="agent-template" class="ws-secondary" type="button" disabled>Agent 公共模板</button><button id="new-workflow" class="ws-primary" disabled><span data-glyph="plus"></span>新建工作流</button></div></div>
+<section class="panel-surface workflow-panel" aria-label="已保存的工作流"><div class="surface-bar"><h2>我的工作流</h2><form class="workflow-create-actions" id="workflow-search" role="search"><select id="workflow-type-filter" aria-label="筛选工作流类型"><option value="">全部类型</option><option value="agent">Agent 工作流</option><option value="ordinary">普通工作流</option></select><select id="workflow-kind-filter" aria-label="筛选工作流用途"><option value="">全部用途</option><option value="main">Agent 主图</option><option value="agentTemplate">公共模板</option><option value="general">通用前置</option><option value="business">独立业务图</option><option value="sample">来自场景示例</option><option value="scenario">全部场景图</option></select><label class="ws-search"><span data-glyph="search"></span><input id="workflow-q" type="search" placeholder="搜索名称或完整 ID" aria-label="搜索工作流名称" maxlength="256"></label><button type="button" class="ws-link" id="clear-workflow-q" hidden>清除</button></form>
+<div class="dir-tool-slot"></div>
+<div id="workflow-views" role="group" aria-label="工作流视图" hidden>
+  <button type="button" data-view="cards" aria-label="卡片视图" title="卡片视图"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button>
+  <button type="button" data-view="table" aria-label="表格视图" title="表格视图"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5h12M8.5 12h12M8.5 19h12M3 5h1M3 12h1M3 19h1"/></svg></button>
+  <button type="button" data-view="preview" aria-label="画布预览" title="画布预览"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M11 4v16M5.8 9h2M5.8 12h2M5.8 15h2"/></svg></button>
+</div></div>
+<div id="workflow-list" class="flow-grid" aria-live="polite"></div><button id="more-workflows" class="ws-secondary more" hidden>加载更多工作流</button></section>
+<div class="draft-links" hidden><a href="./?draft=1">打开本机草稿</a><button id="import-legacy" class="ws-link" hidden disabled>导入本机旧草稿</button></div>
+<dialog id="workflow-dialog" class="ws-dialog" aria-labelledby="dialog-title"><form id="workflow-form"><div class="dialog-heading"><h2 id="dialog-title">新建工作流</h2><button type="button" class="ws-icon" id="dismiss" aria-label="关闭"><span data-glyph="close"></span></button></div>
+<label id="name-field">工作流名称<input id="workflow-name" maxlength="120" required aria-describedby="dialog-error" autocomplete="off"></label>
+<label id="kind-field">工作流类型<select id="workflow-kind"><option value="scenario">场景</option><option value="general">通用</option></select></label>
+<label id="output-key-field" hidden>系统变量名<input id="workflow-output-key" maxlength="64" pattern="[A-Za-z][A-Za-z0-9_]{0,63}" aria-describedby="output-key-help" autocomplete="off" disabled><span id="output-key-help" class="ws-muted">以英文字母开头，可用字母、数字和下划线。启用后由 Agent 写入 system 命名空间。</span></label>
+<label id="template-field">起始画布<select id="workflow-template"></select></label>
+<div id="workflow-scene-preview" class="scene-preview" aria-label="场景说明" hidden></div>
+<p id="delete-message" hidden></p><p id="dialog-error" role="alert"></p><div class="dialog-actions"><button type="button" class="ws-secondary" id="cancel-dialog">取消</button><button id="commit-workflow" class="ws-primary" type="submit">创建并打开</button></div></form></dialog></main><div class="ws-toast" id="ws-toast" role="status" aria-live="polite"></div></body></html>

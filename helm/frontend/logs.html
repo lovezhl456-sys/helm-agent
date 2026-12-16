@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
+<title>请求日志 · Helm</title><link rel="icon" href="data:,">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("model-ui-theme")||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light")}catch{}</script>
+<link rel="stylesheet" href="./styles.css?v=95f4bce4f1"><link rel="stylesheet" href="./canvas.css?v=010-2"><link rel="stylesheet" href="./workspace.css?v=03e853d52c"><link rel="stylesheet" href="./request-logs.css?v=020ea74166">
+<script defer src="./catalog.js?v=node-recovery-2"></script><script defer src="./edge-routes.js?v=review-16"></script><script defer src="./workflow.js?v=2b4fe43951"></script><script defer src="./execution-path.js"></script><script defer src="./wire-renderers.js"></script><script defer src="./wire-effects.js"></script><script defer src="./wire-edit.js"></script><script defer src="./backend-client.js?v=2881feb0a5"></script>
+<link rel="stylesheet" href="./model-evidence.css?v=4495b4e02e"><script defer src="./model-evidence.js?v=node-recovery-2"></script>
+<script defer src="./workspace-api.js?v=a64ae9e7f9"></script><script defer src="./workspace.js?v=1155b436e0"></script><script defer src="./logs.js?v=74d12aee5c"></script><script defer src="./canvas-instances.js"></script><script defer src="./request-replay.js?v=432e7a8fc5"></script><script defer src="./request-trace.js?v=21957c6a3f"></script>
+<link rel="stylesheet" href="./helm-nav.css?v=235d202071"><script defer src="./helm-nav.js?v=73dcc1b87f"></script>
+</head><body class="workspace request-log-page"><a class="skip" href="#content">跳到主要内容</a>
+<header class="ws-header"><a class="ws-brand" href="./workflows.html"><span class="brand-logo" data-glyph="flow"></span><strong>Helm</strong></a>
+<nav aria-label="工作区导航"><a href="./agents.html">Agent</a><a href="./quality.html">质量工作台</a><a href="./workflows.html">工作流管理</a><a href="./logs.html" aria-current="page">执行日志</a><a href="./mcp.html">MCP 工具</a><a href="./functions.html">函数管理</a><a href="./knowledge.html">知识库</a><a href="./apis.html">API 管理</a></nav>
+<button class="ws-icon theme-button" type="button" aria-label="切换主题"></button></header>
+<main id="content" class="ws-main">
+<section id="request-index" hidden>
+  <div class="page-title"><h1>请求日志</h1><div class="log-links">
+    <a id="open-sessions" class="ws-secondary" href="./logs.html?view=sessions">会话记录</a>
+    <button id="refresh-logs" class="ws-secondary"><span data-glyph="history"></span>刷新</button></div></div>
+  <form id="log-filters" class="panel-surface filter-form" role="search" aria-label="检索工作流请求">
+    <div class="filter-first"><label class="ws-search"><span data-glyph="search"></span><input id="log-q" name="q" type="search" maxlength="256" aria-label="请求关键词" placeholder="搜索请求 ID、客户原话、操作号、工作流或节点"></label>
+      <button type="submit" class="ws-primary">检索请求</button><button type="reset" class="ws-link">重置</button></div>
+    <div class="filter-grid request-filters">
+      <label>工作流<select name="workflowId" id="log-workflow"><option value="">全部工作流</option></select></label>
+      <label>来源<select name="source"><option value="">全部来源</option><option value="online">线上</option><option value="debug">调试</option><option value="replay">回归</option></select></label>
+      <label>请求状态<select name="status" id="log-status-filter"><option value="">全部状态</option></select></label>
+      <label>修订<input name="workflowRevision" min="1" step="1" type="number" placeholder="全部"></label>
+      <label>受理起始日期<input type="date" name="from"></label><label>截至日期<input type="date" name="to"></label>
+    </div>
+    <details class="log-options" id="log-more"><summary>按 Agent、工作流或实际命中知识库定位</summary>
+      <div class="filter-grid">
+        <label>搜索工作流<input id="find-flow" type="search" placeholder="输入名称或完整 ID"></label>
+        <label id="agent-lookup" hidden>搜索 Agent<input id="find-agent" type="search" placeholder="输入名称或完整 ID" maxlength="256"></label>
+        <label>Agent<select name="agentId"><option value="">全部 Agent</option></select></label>
+        <button id="more-flows" type="button" class="ws-link" hidden>继续加载工作流</button>
+        <label id="library-lookup" hidden>搜索知识库<input id="find-library" type="search" placeholder="输入库名、标签或完整 ID"></label>
+        <label id="library-field" hidden>实际命中知识库<select name="libraryId"><option value="">全部知识库</option></select></label>
+        <small class="ws-muted" role="status" id="lookup-hint"></small>
+      </div>
+    </details>
+  </form>
+  <section class="panel-surface ledger request-ledger" aria-labelledby="list-title">
+    <div class="surface-bar"><h2 id="list-title">请求列表</h2><span id="log-count" class="ws-muted" role="status"></span>
+      <button id="more-logs" class="ws-link" aria-controls="log-rows" hidden>加载更多请求</button>
+    </div>
+    <div id="log-status" role="status"></div><div id="log-partial" role="status" hidden></div>
+    <div class="ledger-scroll"><table id="log-table" hidden><thead><tr><th>请求 ID / 输入摘要</th><th>工作流</th><th>请求状态</th><th>经过节点</th><th>受理时间</th><th>总耗时</th></tr></thead><tbody id="log-rows"></tbody></table></div>
+  </section>
+</section>
+<section id="session-view" hidden>
+  <div class="page-title">
+    <div><h1>会话记录</h1><p>按 Agent 查看最近 50 个调试会话。线上会话请到会话巡检查看。</p></div>
+    <div class="log-links"><a id="session-requests" class="ws-secondary" href="./logs.html">请求日志</a>
+      <a id="session-online" class="ws-secondary" href="./quality.html?view=inspection">线上会话巡检</a>
+      <button id="sessions-refresh" class="ws-primary">刷新</button></div>
+  </div>
+  <div class="session-layout">
+    <section class="panel-surface session-browser" aria-labelledby="session-label">
+      <div class="surface-bar"><h2 id="session-label">调试会话</h2><span class="ws-muted" id="session-count" role="status"></span></div>
+      <div class="session-controls">
+        <label class="ws-search"><span data-glyph="search"></span><input id="session-q" type="search" maxlength="256" placeholder="查找 Agent 名称或编号" aria-label="查找 Agent"></label>
+        <select id="session-agent" aria-label="当前 Agent" disabled></select>
+        <div id="agent-matches" class="ws-muted" role="status"></div>
+      </div>
+      <div id="session-list"></div>
+    </section>
+    <section class="panel-surface session-detail" aria-labelledby="session-title">
+      <div class="surface-bar"><h2 id="session-title">会话内容</h2><span id="turn-count" class="ws-muted" role="status"></span></div>
+      <div id="session-turns" tabindex="0" role="region" aria-label="会话内容"></div>
+    </section>
+  </div>
+</section>
+<section id="request-trace" hidden>
+  <nav class="trace-crumb" aria-label="日志层级"><a id="back-requests" href="./logs.html">请求列表</a><span data-glyph="right"></span><span>请求详情</span></nav>
+  <div class="page-title trace-heading"><div><div class="trace-title"><h1 id="trace-name">请求详情</h1><span id="trace-status"></span></div><p id="trace-meta"></p></div>
+    <a id="trace-quality" class="ws-secondary" target="_blank" rel="noopener" hidden>查看巡检证据 ↗</a><a id="trace-canvas" class="ws-secondary" hidden><span data-glyph="flow"></span>运行画布</a></div>
+  <div id="trace-message" role="status"></div>
+  <div id="trace-content" hidden>
+    <section id="trace-result" class="panel-surface" hidden></section>
+    <section id="path-panel" class="panel-surface path-panel" tabindex="-1" aria-labelledby="path-heading">
+      <div class="surface-bar">
+        <h2 id="path-heading">执行路径</h2><span id="path-count" class="ws-muted"></span>
+        <button id="replay-toggle" type="button" class="ws-secondary" aria-expanded="false" aria-controls="replay-map">展开画布</button>
+      </div>
+      <div id="replay-view" hidden>
+        <div class="replay-toolbar" role="group" aria-label="执行路径回放">
+          <button type="button" id="replay-play" class="ws-primary">播放回放</button>
+          <button type="button" id="replay-reset" class="ws-secondary">从头</button>
+          <button type="button" id="replay-prev" class="ws-secondary">上一步</button>
+          <button type="button" id="replay-next" class="ws-secondary">下一步</button>
+          <button type="button" id="replay-overview" class="ws-link">完整路径</button>
+          <label>速度<select id="replay-speed"><option value="2600">慢速</option><option value="1500" selected>常速</option><option value="650">快速</option></select></label>
+          <label hidden><input id="replay-follow" type="checkbox">跟随节点</label>
+          <button id="replay-skip" type="button" class="ws-link" hidden>跳到执行步骤</button>
+        </div>
+        <div class="replay-caption"><output id="replay-position"></output><button id="replay-detail" type="button" class="ws-link" hidden>查看节点数据</button>
+          <div class="replay-legend" hidden><span class="legend-current">当前入线</span><span>已走连线</span><span class="legend-unused">未走连线</span><small id="replay-edge-count"></small></div>
+        </div>
+        <div id="replay-map" hidden>
+          <div id="replay-loading" role="status">正在读取运行画布…</div>
+          <button id="replay-retry" type="button" class="ws-link" hidden>重新读取画布</button>
+          <workflow-canvas id="replay-canvas" data-readonly data-embedded aria-label="本次请求的只读画布" hidden></workflow-canvas>
+          <small id="replay-help" class="ws-muted" hidden>拖动画布平移，按住 Ctrl 或 ⌘ 滚动缩放。聚焦画布后按回车浏览节点，用方向键切换。</small>
+        </div>
+      </div>
+      <ol id="request-path" class="request-path" aria-label="按实际执行顺序排列的节点"></ol><p id="path-empty" class="ws-muted" hidden></p>
+    </section>
+    <div class="trace-layout">
+      <section class="panel-surface node-browser" aria-labelledby="nodes-heading">
+        <div class="surface-bar"><h2 id="nodes-heading">请求内节点</h2><span id="node-count" class="ws-muted" role="status"></span>
+          <button id="jump-other" type="button" class="ws-link" aria-controls="other-nodes" hidden>定位未经过节点</button>
+        </div>
+        <form id="node-filters" class="node-filters" role="search" aria-label="检索本次请求的节点">
+          <label class="ws-search"><span data-glyph="search"></span><input type="search" id="node-q" maxlength="256" aria-label="节点关键词" placeholder="查节点名称、编号、输入输出或错误"></label>
+          <div class="node-selects"><label>节点类型<select id="node-type"><option value="">全部类型</option></select></label><label>节点状态<select id="node-state"><option value="">全部状态</option></select></label></div>
+          <div class="node-filter-actions"><button type="submit" class="ws-secondary">检索节点</button><button type="reset" class="ws-link">清空条件</button></div>
+        </form>
+        <div id="node-feedback" role="alert" hidden></div>
+        <div id="node-results">
+          <div id="matching-nodes" class="node-choices"></div>
+          <details id="other-nodes" class="other-nodes" hidden><summary id="other-title"></summary><div id="other-choices" class="node-choices"></div></details>
+          <p id="node-empty" class="ws-muted" hidden></p>
+        </div>
+      </section>
+      <section id="record-panel" class="panel-surface trace-record" tabindex="-1" aria-labelledby="record-title">
+        <div class="surface-bar"><h2 id="record-title">请求数据</h2><div class="record-nav"><button type="button" id="back-to-path" class="ws-link">查看执行路径</button><a id="request-overview" class="ws-link" hidden>请求概览</a></div></div>
+        <div id="record-notice" role="status" hidden></div>
+        <div id="record-scroll">
+          <div id="record-body"></div>
+          <details id="trace-events" class="timeline-panel"><summary>事件时间线</summary><div class="timeline-controls"><label>范围<select id="event-scope" aria-label="时间线范围"><option value="all">整次请求</option><option value="node">当前节点及连线</option></select></label></div>
+            <ol id="event-list" class="event-list"></ol><p id="event-message" class="ws-muted"></p><button type="button" id="more-events" class="ws-secondary" hidden>更多事件</button></details>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+</main><div class="ws-toast" id="ws-toast" role="status" aria-live="polite"></div></body></html>

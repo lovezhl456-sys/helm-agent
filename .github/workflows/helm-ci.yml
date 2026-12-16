@@ -1,0 +1,142 @@
+name: Helm CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: helm-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  public-inputs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: 检查公开输入与首次安装
+        run: |
+          python3 -B .github/scripts/test_public.py
+          python3 -B .github/scripts/check_public.py
+          python3 -B helm/deploy/check-layout.py --require-tracked
+          python3 -B helm/deploy/release.py --sources
+          python3 -B helm/deploy/tests/test_first_install.py
+  regression:
+    needs: public-inputs
+    name: helm-${{ matrix.job }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {job: implementation, os: ubuntu-24.04}
+          - {job: quality, os: ubuntu-24.04}
+          - {job: mysql, os: ubuntu-24.04}
+          - {job: phase1, os: ubuntu-24.04}
+          - {job: versions, os: ubuntu-24.04}
+          - {job: product, os: ubuntu-24.04}
+          - {job: native, os: macos-15}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: helm/backend/pom.xml
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: 校验容器配置
+        if: matrix.job == 'implementation'
+        working-directory: helm
+        run: |
+          docker compose -f compose.yaml config --quiet
+          docker compose -f compose.external.yaml config --quiet
+      - name: 准备临时数据库镜像
+        if: matrix.job == 'mysql' || matrix.job == 'phase1' || matrix.job == 'versions' || matrix.job == 'product'
+        run: docker pull mysql:8.4
+      - name: 准备无头桌面环境
+        if: matrix.job == 'quality' || matrix.job == 'phase1' || matrix.job == 'versions' || matrix.job == 'product'
+        run: |
+          root="$RUNNER_TEMP/helm-browser"
+          npm install --prefix "$root" --no-audit --no-fund --no-save --ignore-scripts playwright@1.56.1
+          "$root/node_modules/.bin/playwright" install --with-deps chromium
+          sudo apt-get install -y fonts-noto-cjk
+          echo "NODE_PATH=$root/node_modules" >> "$GITHUB_ENV"
+      - name: 准备校验过摘要的本地 BGE
+        if: matrix.job == 'phase1'
+        run: python3 -B helm/backend/deploy/knowledge-runtime.py
+      - name: 准备 macOS 隔离函数运行时
+        if: matrix.job == 'native'
+        run: |
+          python3 -m pip install uv==0.12.3
+          uv python install 3.12.13
+          sh helm/backend/deploy/function-runtime.sh
+      - name: 运行 Helm 检查
+        run: python3 -B helm/backend/deploy/ci.py --tracked --job "${{ matrix.job }}"
+      - name: 保存脱敏检查摘要
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: helm-${{ matrix.job }}-${{ github.run_attempt }}
+          path: helm/backend/target/ci-*-result.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  images:
+    needs: public-inputs
+    name: helm-images
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    permissions:
+      contents: read
+    env:
+      HELM_REVISION: ${{ github.sha }}
+      HELM_FRONTEND_IMAGE: helm-ci-frontend:${{ github.sha }}
+      HELM_BACKEND_IMAGE: helm-ci-backend:${{ github.sha }}
+      HELM_NGINX_IMAGE: nginx:stable-alpine
+      HELM_MYSQL_IMAGE: mysql:8.4
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: 核对 Git 输入并构建隔离测试版本
+        run: |
+          python3 -B helm/deploy/check-layout.py --require-tracked
+          python3 -B helm/backend/deploy/ci_inputs.py
+          mvn -B -ntp -f helm/backend/pom.xml package
+          docker pull "$HELM_MYSQL_IMAGE"
+          docker pull "$HELM_NGINX_IMAGE"
+          docker compose -p helm_ci_build -f helm/compose.yaml build frontend backend
+      - name: 从网关验证镜像、MySQL 交接与重建
+        run: python3 -B helm/backend/deploy/ci_images.py
+      - name: 保存镜像测试摘要
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: helm-images-${{ github.run_attempt }}
+          path: helm/backend/target/ci-images-result.json
+          if-no-files-found: warn
+          retention-days: 14

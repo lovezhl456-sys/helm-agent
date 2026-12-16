@@ -1,0 +1,104 @@
+async page=>{
+  const base=new URL(page.url()).origin,root=base+"/practice/model-ui/";
+  if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(base)||/:8080$|:8794$/.test(base)||!(await page.request.get(base+"/fixture/refund")).ok())throw Error("仅用于预置万条样本的隔离验收服务");
+  const report=[],errors=[];
+  function watch(target){
+    target.on("pageerror",e=>errors.push(e.message));
+    target.on("response",r=>{if(r.url().startsWith(base)&&r.status()>=400)errors.push([r.status(),r.url()]);});
+    target.setDefaultTimeout(4500);
+  }
+  watch(page);
+  const loc=s=>page.locator("#"+s);
+  const click=async id=>loc(id).click();
+  const jump=async n=>{await loc("page").fill(String(n));await loc("page").press("Enter");};
+  const functions=root+"resources.html?kind=functions&sort=id";
+  for(const [width,height] of [[1280,800],[1920,1080]])for(const colorScheme of ["light","dark"]){
+    await page.setViewportSize({width,height});await page.emulateMedia({colorScheme});
+    await page.goto(functions);
+    await loc("results").getByText("函数00001").waitFor();
+    await loc("find-category").fill("分类10001");
+    await loc("tree").getByText("分类10001",{exact:true}).waitFor();
+    await click("all");
+    await loc("results").locator("input").nth(1).uncheck();
+    const start=Date.now();await jump(201);
+    await loc("results").getByText("函数10001").waitFor();
+    const ms=Date.now()-start;
+    await loc("results").locator("input").first().check();
+    if(!/50/.test(await loc("chosen").innerText()))throw Error("跨页勾选未保留");
+    await click("clear");
+    await page.locator('[data-to="last"]').click();
+    await loc("results").getByText("函数12037").waitFor();
+    if(await page.locator(".catalog-row").count()!==37)throw Error("末页数量");
+    await loc("term").fill("函数10001");await loc("term").press("Enter");
+    await loc("results").getByText("函数10001").waitFor();
+    if(await page.locator(".catalog-row").count()!==1)throw Error("精确匹配");
+    if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error("目录溢出");
+    report.push({width,colorScheme,jumpMs:ms});
+  }
+  await page.setViewportSize({width:1280,height:800});
+  await page.goto(root+"knowledge.html");
+  const name="售后咨询指南",category="咨询管理",scene="售后支持",tag="退款政策";
+  const side=page.locator(".dir-sidebar");
+  const manage=side.getByRole("link",{name:"管理分类与场景"});
+  await manage.waitFor();
+  await click("new-library");
+  await loc("kb-name").fill(name);
+  await loc("kb-lib-tags").fill(tag);
+  await click("apply-dialog");
+  await loc("library-title").filter({hasText:name}).waitFor();
+  const [manager]=await Promise.all([page.waitForEvent("popup"),manage.click()]);
+  watch(manager);
+  try{
+    const button=id=>manager.locator("#"+id).click();
+    const row=manager.locator(".catalog-row").filter({hasText:name});
+    await manager.locator("#term").fill(name);
+    await manager.locator("#term").press("Enter");
+    await row.getByText(tag).waitFor();
+    await button("new-category");
+    await manager.getByPlaceholder("分类名称").fill(category);
+    await button("submit");
+    await manager.locator("#tree").getByText(category,{exact:true}).waitFor();
+    await row.getByText("归类",{exact:true}).click();
+    await manager.locator("#fields select").selectOption({label:category});
+    await button("submit");
+    await row.getByText(category,{exact:true}).waitFor();
+    await button("scenes");
+    await manager.locator("#fields").getByText("新建场景").click();
+    await manager.getByPlaceholder("场景名称").fill(scene);
+    await button("submit");
+    await manager.locator("#scene-filter").getByText(scene).waitFor();
+    await row.getByText("场景",{exact:true}).click();
+    await manager.locator("#fields").getByText(scene).click();
+    await button("submit");
+    await row.getByText(scene).waitFor();
+    await manager.locator("#scene-filter").getByText(scene).click();
+    await manager.waitForURL(/scene=/);
+    await manager.reload();
+    await row.getByText(scene).waitFor();
+  }finally{await manager.close();}
+  // 管理页关闭后，原页无需重新导航就能拿到新分类，并叠加场景与标签。
+  await side.getByRole("button",{name:category,exact:true}).click();
+  await page.waitForURL(/lib-category=/);
+  await page.locator(".dir-more summary").click();
+  await page.locator(".dir-scenes").getByRole("button",{name:scene}).click();
+  await page.waitForURL(/lib-scene=/);
+  const tags=page.getByLabel("按库标签筛选");
+  await tags.fill(tag);await tags.press("Enter");
+  await page.waitForURL(url=>url.searchParams.get("lib-tag")===tag);
+  await page.reload();
+  await side.locator('[aria-current=true]').filter({hasText:category}).waitFor();
+  await page.locator(".dir-status").getByText("共 1 项",{exact:true}).waitFor();
+  await loc("libraries").getByText(name).waitFor();
+  await page.locator(".dir-more summary").click();
+  await page.locator('.dir-scenes [aria-pressed=true]').filter({hasText:scene}).waitFor();
+  if(await tags.inputValue()!==tag)throw Error("库标签未随 URL 恢复");
+  await tags.fill("其他标签");await tags.press("Enter");
+  await page.locator(".dir-status").getByText("共 0 项",{exact:true}).waitFor();
+  await loc("kb-empty").waitFor();
+  await tags.press("Escape");
+  await page.locator(".dir-controls").getByText("清除筛选").click();
+  await page.waitForURL(url=>![...url.searchParams.keys()].some(key=>key.startsWith("lib-")));
+  await loc("libraries").getByText(name).waitFor();
+  if(errors.length)throw Error(JSON.stringify(errors));
+  return {report,scene:"ok",errors};
+}

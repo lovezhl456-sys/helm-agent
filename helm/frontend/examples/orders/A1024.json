@@ -1,0 +1,10 @@
+{
+  "orderId": "A1024",
+  "status": "paid",
+  "currency": "CNY",
+  "lines": [
+    {"item": "样例商品一", "amount": 20, "refunded": false},
+    {"item": "样例商品二", "amount": 30, "refunded": false},
+    {"item": "已退款商品", "amount": 10, "refunded": true}
+  ]
+}

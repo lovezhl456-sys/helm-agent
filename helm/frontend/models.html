@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
+<title>模型配置 · Helm</title><link rel="icon" href="data:,">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("model-ui-theme")||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light")}catch{}</script>
+<link rel="stylesheet" href="./styles.css?v=95f4bce4f1"><link rel="stylesheet" href="./workspace.css?v=03e853d52c">
+<link rel="stylesheet" href="./helm-nav.css?v=235d202071"><link rel="stylesheet" href="./resource-impact.css?v=bb3b4a17b3">
+<script defer src="./catalog.js?v=010"></script><script defer src="./backend-client.js?v=2881feb0a5"></script>
+<script defer src="./workspace.js?v=1155b436e0"></script><script defer src="./helm-nav.js?v=73dcc1b87f"></script><script defer src="./resource-impact.js?v=c4a318b1ad"></script><script defer src="./models.js?v=74c7bfcf37"></script>
+<script defer src="./dialog-focus.js?v=f4abbffca2"></script>
+</head><body class="workspace"><a class="skip" href="#content">跳到模型列表</a>
+<header class="ws-header"><a class="ws-brand" href="./workflows.html"><span class="brand-logo" data-glyph="flow"></span><strong>Helm</strong></a>
+<nav aria-label="工作区导航"><a href="./workflows.html">工作流管理</a></nav><button type="button" class="ws-icon theme-button" aria-label="切换主题"></button></header>
+<main class="ws-main" id="content">
+  <div class="page-title"><div><h1>模型配置</h1><p>模型密钥和代理由服务端配置管理。在大模型节点选择模型、推理强度和 Fast 模式。</p></div>
+  <button type="button" class="ws-secondary" id="model-refresh">重新读取</button></div>
+  <section class="panel-surface ri-models">
+    <div class="surface-bar"><h2>服务端模型</h2><label class="ws-search"><span data-glyph="search"></span><input type="search" id="model-search" placeholder="按服务商或模型名称搜索" aria-label="搜索模型"></label></div>
+    <div id="model-info" role="status" class="ws-muted"></div><div id="model-rows"></div>
+  </section>
+  <section class="panel-surface ri-helper">
+    <h2>更换或停用模型</h2>
+    <p>先查看模型的验证记录与引用，逐一迁移受影响的节点，并为相关 Agent 创建回归任务。已登记的发布版本保留原模型身份，服务端更换端点后可能需要重新验证。</p>
+    <p>由服务管理员编辑服务端数据目录的 <code>model.json</code>，保存后点击「重新读取」。密钥只保存在服务端。配置可用性不代表供应方已完成一次真实调用。</p>
+    <a class="ws-link" href="./templates.html">到场景模板中心选择样例验证</a>
+  </section>
+</main></body></html>

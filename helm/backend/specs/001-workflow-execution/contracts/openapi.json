@@ -1,0 +1,2748 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Model UI 工作流后端",
+    "version": "0.1.0-design",
+    "description": "设计契约，尚未部署。本机单用户、同源访问。后端运行错误通过已受理运行的快照和事件传播。"
+  },
+  "servers": [
+    {
+      "url": "/api/model-ui/v1",
+      "description": "计划经现有本地 Nginx 暴露"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "getHealth",
+        "summary": "读取本地就绪状态；检查配置存在性，不请求推理服务。",
+        "responses": {
+          "200": {
+            "description": "存储就绪。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "存储不可用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/runs": {
+      "post": {
+        "operationId": "createRun",
+        "summary": "校验并持久受理画布快照；commit 后返回。",
+        "responses": {
+          "200": {
+            "description": "同键同提交，返回原运行。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunSummary"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "已入队，可立即订阅。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunSummary"
+                },
+                "example": {
+                  "runId": "952e0000-0000-4000-8000-000000000001",
+                  "name": "模板独立运行",
+                  "status": "queued",
+                  "createdAt": "2026-12-06T00:00:00Z",
+                  "updatedAt": "2026-12-06T00:00:00Z",
+                  "lastSeq": 1
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON、提交键或输入无效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "本机来源校验不通过。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "提交键已对应不同内容。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "请求体或输入超过字节限制。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "仅接受 application/json。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "图不满足结构或语义约束。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "非终态运行达到上限。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "description": "再尝试入队前建议等待的秒数。"
+              }
+            }
+          },
+          "503": {
+            "description": "存储暂不可用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "一次用户提交生成一枚 UUID；重试复用。"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRun"
+              },
+              "example": {
+                "graph": {
+                  "version": 1,
+                  "name": "模板独立运行",
+                  "nodes": [
+                    {
+                      "id": "s",
+                      "type": "start",
+                      "x": 0,
+                      "y": 0,
+                      "name": "s",
+                      "config": {
+                        "sample": "请查一下订单 A1024 的物流进度。"
+                      }
+                    },
+                    {
+                      "id": "p",
+                      "type": "prompt",
+                      "x": 200,
+                      "y": 65,
+                      "name": "p",
+                      "config": {
+                        "template": "已收到：{{question}}"
+                      }
+                    },
+                    {
+                      "id": "z",
+                      "type": "end",
+                      "x": 400,
+                      "y": 0,
+                      "name": "z",
+                      "config": {
+                        "template": "{{text}}"
+                      }
+                    }
+                  ],
+                  "edges": [
+                    {
+                      "id": "e1",
+                      "from": "s",
+                      "port": "next",
+                      "to": "p"
+                    },
+                    {
+                      "id": "e2",
+                      "from": "p",
+                      "port": "next",
+                      "to": "z"
+                    }
+                  ]
+                },
+                "input": "验证新画布"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listRuns",
+        "summary": "最近运行，按 (created_ms,id) 倒序的键集分页。",
+        "responses": {
+          "200": {
+            "description": "只含运行摘要。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "分页游标或条数无效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "本机来源校验不通过。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "存储暂不可用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "上一页返回的不透明游标。"
+          }
+        ]
+      }
+    },
+    "/runs/{runId}": {
+      "parameters": [
+        {
+          "name": "runId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getRun",
+        "summary": "同一读事务读取图快照与 lastSeq。",
+        "responses": {
+          "200": {
+            "description": "运行快照。未结束时 outputs 可为空。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunSnapshot"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "本机来源校验不通过。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "找不到该运行或已整组过期。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "存储暂不可用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/runs/{runId}/nodes/{nodeId}": {
+      "parameters": [
+        {
+          "name": "runId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "nodeId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getNode",
+        "summary": "按需展开节点的实际数据和模型调用记录。",
+        "responses": {
+          "200": {
+            "description": "未产生的数据为 null。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "本机来源校验不通过。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "运行或节点不存在。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "存储暂不可用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/runs/{runId}/events": {
+      "parameters": [
+        {
+          "name": "runId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "streamEvents",
+        "summary": "重播 seq 大于游标的持久事件并继续订阅。",
+        "responses": {
+          "200": {
+            "description": "每条消息有 id、event 和 data。每 15 秒发送无 ID 的注释心跳。",
+            "headers": {
+              "X-Accel-Buffering": {
+                "schema": {
+                  "type": "string",
+                  "const": "no"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "id: 1\nevent: run.queued\ndata: {\"seq\":1,\"runId\":\"952e0000-0000-4000-8000-000000000001\",\"at\":\"2026-12-06T00:00:00Z\",\"kind\":\"run.queued\",\"data\":{\"reason\":\"submitted\"}}\n\n",
+                "x-event-schema": {
+                  "$ref": "#/components/schemas/RunEvent"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "终态且游标已追平，停止自动重连。"
+          },
+          "400": {
+            "description": "游标格式错误。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "本机来源校验不通过。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "找不到该运行或已整组过期。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "游标大于已提交序号。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                },
+                "example": {
+                  "error": {
+                    "code": "CURSOR_AHEAD",
+                    "message": "游标大于当前运行已提交的事件序号。"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "存储暂不可用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "description": "有效重连头优先于 after。"
+          }
+        ]
+      }
+    },
+    "/runs/{runId}/cancel": {
+      "parameters": [
+        {
+          "name": "runId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "cancelRun",
+        "summary": "原子停止运行，重复取消已取消的运行返回现状。",
+        "responses": {
+          "200": {
+            "description": "已取消或先前已取消。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunSummary"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "本机来源校验不通过。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "找不到该运行或已整组过期。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "运行已成功或失败。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "需 application/json。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "存储暂不可用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/runs/{runId}/approvals/{approvalId}/decision": {
+      "parameters": [
+        {
+          "name": "runId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "approvalId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "decideApproval",
+        "summary": "提交一次人工决定；相同决定重试返回原审批事实。",
+        "responses": {
+          "200": {
+            "description": "审批决定已提交。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Approval"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "决定值或请求体无效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "本机来源校验不通过。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "运行或审批不存在于该运行。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "决定冲突，或待审点已取消。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "需 application/json。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "存储暂不可用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalAction"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "NodeType": {
+        "type": "string",
+        "enum": [
+          "start",
+          "end",
+          "llm",
+          "prompt",
+          "knowledge",
+          "classify",
+          "branch",
+          "merge",
+          "human",
+          "tool",
+          "variable",
+          "text"
+        ]
+      },
+      "Node_start": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "type": {
+            "const": "start",
+            "type": "string"
+          },
+          "name": {
+            "description": "空白、缺失或非字符串按 v1 回填类型名。"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "config": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "sample": {
+                "type": "string",
+                "description": "默认测试输入",
+                "default": "请查一下订单 A1024 的物流进度。"
+              }
+            },
+            "additionalProperties": true,
+            "description": "仅投影已知配置项；未知项不进入快照。"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "x",
+          "y"
+        ],
+        "additionalProperties": true,
+        "title": "开始"
+      },
+      "Node_end": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "type": {
+            "const": "end",
+            "type": "string"
+          },
+          "name": {
+            "description": "空白、缺失或非字符串按 v1 回填类型名。"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "config": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "template": {
+                "type": "string",
+                "description": "返回内容",
+                "default": "{{text}}"
+              }
+            },
+            "additionalProperties": true,
+            "description": "仅投影已知配置项；未知项不进入快照。"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "x",
+          "y"
+        ],
+        "additionalProperties": true,
+        "title": "结束"
+      },
+      "Node_llm": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "type": {
+            "const": "llm",
+            "type": "string"
+          },
+          "name": {
+            "description": "空白、缺失或非字符串按 v1 回填类型名。"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "config": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "instruction": {
+                "type": "string",
+                "description": "模型指令",
+                "default": "根据参考资料直接回答用户。"
+              },
+              "template": {
+                "type": "string",
+                "description": "用户消息",
+                "default": "问题：{{question}}\n参考资料：{{text}}"
+              },
+              "format": {
+                "type": "string",
+                "description": "答复格式",
+                "default": "plain",
+                "enum": [
+                  "plain",
+                  "list",
+                  "json"
+                ]
+              },
+              "modelId": {
+                "type": "string",
+                "pattern": "^(deepseek|openai|legacy)/[A-Za-z0-9._:-]{1,128}$"
+              },
+              "reasoningEffort": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ]
+              },
+              "fastMode": {
+                "type": "boolean"
+              },
+              "mcpTools": {
+                "type": "array",
+                "maxItems": 16,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[0-9a-fA-F-]{36}/[A-Za-z0-9_.-]{1,128}$"
+                }
+              }
+            },
+            "additionalProperties": true,
+            "description": "仅投影已知配置项；未知项不进入快照。"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "x",
+          "y"
+        ],
+        "additionalProperties": true,
+        "title": "大模型"
+      },
+      "Node_prompt": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "type": {
+            "const": "prompt",
+            "type": "string"
+          },
+          "name": {
+            "description": "空白、缺失或非字符串按 v1 回填类型名。"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "config": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "template": {
+                "type": "string",
+                "description": "模板内容",
+                "default": "请整理以下内容：\n{{text}}"
+              }
+            },
+            "additionalProperties": true,
+            "description": "仅投影已知配置项；未知项不进入快照。"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "x",
+          "y"
+        ],
+        "additionalProperties": true,
+        "title": "提示词模板"
+      },
+      "Node_knowledge": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "type": {
+            "const": "knowledge",
+            "type": "string"
+          },
+          "name": {
+            "description": "空白、缺失或非字符串按 v1 回填类型名。"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "config": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "collection": {
+                "type": "string",
+                "description": "知识库",
+                "default": "support",
+                "enum": [
+                  "support",
+                  "store"
+                ]
+              },
+              "query": {
+                "type": "string",
+                "description": "检索文本",
+                "default": "{{question}}"
+              }
+            },
+            "additionalProperties": true,
+            "description": "仅投影已知配置项；未知项不进入快照。"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "x",
+          "y"
+        ],
+        "additionalProperties": true,
+        "title": "知识检索"
+      },
+      "Node_classify": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "type": {
+            "const": "classify",
+            "type": "string"
+          },
+          "name": {
+            "description": "空白、缺失或非字符串按 v1 回填类型名。"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "config": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "rules": {
+                "type": "string",
+                "description": "分类 = 关键词",
+                "default": "订单 = 订单, 物流, 快递\n售后 = 退货, 退款, 换货"
+              },
+              "fallback": {
+                "type": "string",
+                "description": "默认分类",
+                "default": "其他"
+              }
+            },
+            "additionalProperties": true,
+            "description": "仅投影已知配置项；未知项不进入快照。"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "x",
+          "y"
+        ],
+        "additionalProperties": true,
+        "title": "问题分类"
+      },
+      "Node_branch": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "type": {
+            "const": "branch",
+            "type": "string"
+          },
+          "name": {
+            "description": "空白、缺失或非字符串按 v1 回填类型名。"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "config": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "field": {
+                "type": "string",
+                "description": "判断字段",
+                "default": "question"
+              },
+              "operator": {
+                "type": "string",
+                "description": "比较方式",
+                "default": "contains",
+                "enum": [
+                  "contains",
+                  "equals",
+                  "exists"
+                ]
+              },
+              "match": {
+                "type": "string",
+                "description": "比较值",
+                "default": "订单, 物流, 快递"
+              }
+            },
+            "additionalProperties": true,
+            "description": "仅投影已知配置项；未知项不进入快照。"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "x",
+          "y"
+        ],
+        "additionalProperties": true,
+        "title": "条件分支"
+      },
+      "Node_merge": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "type": {
+            "const": "merge",
+            "type": "string"
+          },
+          "name": {
+            "description": "空白、缺失或非字符串按 v1 回填类型名。"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "config": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "separator": {
+                "type": "string",
+                "description": "合并方式",
+                "default": "lines",
+                "enum": [
+                  "lines",
+                  "paragraph",
+                  "bullet"
+                ]
+              }
+            },
+            "additionalProperties": true,
+            "description": "仅投影已知配置项；未知项不进入快照。"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "x",
+          "y"
+        ],
+        "additionalProperties": true,
+        "title": "合并文本"
+      },
+      "Node_human": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "type": {
+            "const": "human",
+            "type": "string"
+          },
+          "name": {
+            "description": "空白、缺失或非字符串按 v1 回填类型名。"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "config": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "确认提示",
+                "default": "请核对生成的答复，确认后继续。"
+              }
+            },
+            "additionalProperties": true,
+            "description": "仅投影已知配置项；未知项不进入快照。"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "x",
+          "y"
+        ],
+        "additionalProperties": true,
+        "title": "人工确认"
+      },
+      "Node_tool": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "type": {
+            "const": "tool",
+            "type": "string"
+          },
+          "name": {
+            "description": "空白、缺失或非字符串按 v1 回填类型名。"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "config": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "tool": {
+                "type": "string",
+                "description": "可用工具",
+                "default": "order",
+                "enum": [
+                  "order",
+                  "hours",
+                  "length"
+                ]
+              },
+              "argument": {
+                "type": "string",
+                "description": "工具参数",
+                "default": "{{question}}"
+              }
+            },
+            "additionalProperties": true,
+            "description": "仅投影已知配置项；未知项不进入快照。"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "x",
+          "y"
+        ],
+        "additionalProperties": true,
+        "title": "工具调用"
+      },
+      "Node_variable": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "type": {
+            "const": "variable",
+            "type": "string"
+          },
+          "name": {
+            "description": "空白、缺失或非字符串按 v1 回填类型名。"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "config": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "key": {
+                "type": "string",
+                "description": "变量名",
+                "default": "topic"
+              },
+              "value": {
+                "type": "string",
+                "description": "变量值",
+                "default": "{{question}}"
+              }
+            },
+            "additionalProperties": true,
+            "description": "仅投影已知配置项；未知项不进入快照。"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "x",
+          "y"
+        ],
+        "additionalProperties": true,
+        "title": "变量赋值"
+      },
+      "Node_text": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "type": {
+            "const": "text",
+            "type": "string"
+          },
+          "name": {
+            "description": "空白、缺失或非字符串按 v1 回填类型名。"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "config": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "operation": {
+                "type": "string",
+                "description": "处理方式",
+                "default": "trim",
+                "enum": [
+                  "trim",
+                  "orderId",
+                  "lines"
+                ]
+              },
+              "source": {
+                "type": "string",
+                "description": "输入文本",
+                "default": "{{text}}"
+              }
+            },
+            "additionalProperties": true,
+            "description": "仅投影已知配置项；未知项不进入快照。"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "x",
+          "y"
+        ],
+        "additionalProperties": true,
+        "title": "文本处理"
+      },
+      "GraphNode": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Node_start"
+          },
+          {
+            "$ref": "#/components/schemas/Node_end"
+          },
+          {
+            "$ref": "#/components/schemas/Node_llm"
+          },
+          {
+            "$ref": "#/components/schemas/Node_prompt"
+          },
+          {
+            "$ref": "#/components/schemas/Node_knowledge"
+          },
+          {
+            "$ref": "#/components/schemas/Node_classify"
+          },
+          {
+            "$ref": "#/components/schemas/Node_branch"
+          },
+          {
+            "$ref": "#/components/schemas/Node_merge"
+          },
+          {
+            "$ref": "#/components/schemas/Node_human"
+          },
+          {
+            "$ref": "#/components/schemas/Node_tool"
+          },
+          {
+            "$ref": "#/components/schemas/Node_variable"
+          },
+          {
+            "$ref": "#/components/schemas/Node_text"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "start": "#/components/schemas/Node_start",
+            "end": "#/components/schemas/Node_end",
+            "llm": "#/components/schemas/Node_llm",
+            "prompt": "#/components/schemas/Node_prompt",
+            "knowledge": "#/components/schemas/Node_knowledge",
+            "classify": "#/components/schemas/Node_classify",
+            "branch": "#/components/schemas/Node_branch",
+            "merge": "#/components/schemas/Node_merge",
+            "human": "#/components/schemas/Node_human",
+            "tool": "#/components/schemas/Node_tool",
+            "variable": "#/components/schemas/Node_variable",
+            "text": "#/components/schemas/Node_text"
+          }
+        }
+      },
+      "Edge": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "from": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "port": {
+            "type": "string",
+            "enum": [
+              "next",
+              "yes",
+              "no"
+            ]
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          }
+        },
+        "required": [
+          "id",
+          "from",
+          "port",
+          "to"
+        ],
+        "additionalProperties": true
+      },
+      "Graph": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "const": 1
+          },
+          "name": {
+            "description": "缺失、非字符串或空白按 v1 回填未命名工作流。"
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GraphNode"
+            },
+            "minItems": 1,
+            "maxItems": 128
+          },
+          "edges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Edge"
+            },
+            "maxItems": 512
+          }
+        },
+        "required": [
+          "version",
+          "nodes",
+          "edges"
+        ],
+        "additionalProperties": true,
+        "description": "结构约束见本 schema。唯一 ID、端口相容、单一起点、至少一个终点及无环由图语义校验器判定。"
+      },
+      "RunStatus": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "running",
+          "waiting_approval",
+          "succeeded",
+          "failed",
+          "cancelled"
+        ]
+      },
+      "NodeStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "running",
+          "waiting_approval",
+          "succeeded",
+          "skipped",
+          "failed",
+          "cancelled"
+        ]
+      },
+      "ErrorCode": {
+        "type": "string",
+        "enum": [
+          "INVALID_REQUEST",
+          "GRAPH_INVALID",
+          "LIMIT_EXCEEDED",
+          "RUN_CAPACITY",
+          "IDEMPOTENCY_CONFLICT",
+          "RUN_NOT_FOUND",
+          "NODE_NOT_FOUND",
+          "APPROVAL_NOT_FOUND",
+          "STATE_CONFLICT",
+          "CURSOR_INVALID",
+          "CURSOR_AHEAD",
+          "ORIGIN_DENIED",
+          "STORE_UNAVAILABLE",
+          "UNSUPPORTED_MEDIA_TYPE",
+          "TEMPLATE_FIELD_MISSING",
+          "NODE_CONFIG_INVALID",
+          "NODE_DEAD_END",
+          "DATA_LIMIT",
+          "APPROVAL_REJECTED",
+          "MODEL_NOT_CONFIGURED",
+          "MODEL_CONFIG_CHANGED",
+          "MODEL_AUTH",
+          "MODEL_RATE_LIMITED",
+          "MODEL_HTTP_ERROR",
+          "MODEL_OUTCOME_UNKNOWN",
+          "MODEL_RESPONSE_INVALID",
+          "MODEL_FINISH_REASON",
+          "MODEL_FORMAT_INVALID",
+          "ENGINE_VERSION_CHANGED",
+          "INTERNAL_ERROR",
+          "MODEL_OPTION_UNSUPPORTED",
+          "WORKFLOW_NOT_FOUND",
+          "WORKFLOW_CONFLICT",
+          "GRAPH_GENERATION_INVALID",
+          "MCP_ARGUMENTS",
+          "MCP_CALL_INVALID",
+          "MCP_CAPABILITY",
+          "MCP_CHANGED",
+          "MCP_HTTP",
+          "MCP_LIMIT",
+          "MCP_NOT_FOUND",
+          "MCP_NOT_SELECTED",
+          "MCP_PROTOCOL",
+          "MCP_RPC_ERROR",
+          "MCP_TOOL_ERROR",
+          "MCP_TOOL_MISSING",
+          "MCP_TRANSPORT"
+        ]
+      },
+      "PublicError": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "message": {
+            "type": "string"
+          },
+          "nodeId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "edgeId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "path": {
+            "type": "string"
+          },
+          "upstreamStatus": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 599
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "HttpError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/PublicError"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "Context": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "vars": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "question",
+          "text",
+          "vars"
+        ],
+        "additionalProperties": true
+      },
+      "CreateRun": {
+        "type": "object",
+        "properties": {
+          "graph": {
+            "$ref": "#/components/schemas/Graph"
+          },
+          "input": {
+            "type": "string",
+            "minLength": 1,
+            "description": "拒绝仅空白；UTF-8 至多 16 KiB。保留实际文本中的首尾空白。"
+          },
+          "workflowId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workflowRevision": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "graph",
+          "input"
+        ],
+        "additionalProperties": false,
+        "dependentRequired": {
+          "workflowId": [
+            "workflowRevision"
+          ],
+          "workflowRevision": [
+            "workflowId"
+          ]
+        }
+      },
+      "Health": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "unavailable"
+            ]
+          },
+          "modelConfigured": {
+            "type": "boolean"
+          },
+          "modelLabel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "apiVersion": {
+            "type": "string",
+            "const": "v1"
+          },
+          "engineVersion": {
+            "type": "string"
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelProfile"
+            }
+          },
+          "defaultModel": {
+            "type": "string"
+          },
+          "modelConfigError": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "modelConfigured",
+          "modelLabel",
+          "apiVersion",
+          "engineVersion",
+          "models",
+          "defaultModel",
+          "modelConfigError"
+        ],
+        "additionalProperties": false
+      },
+      "RunSummary": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunStatus"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastSeq": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "workflowId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workflowRevision": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "runId",
+          "name",
+          "status",
+          "createdAt",
+          "updatedAt",
+          "lastSeq"
+        ],
+        "additionalProperties": false,
+        "dependentRequired": {
+          "workflowId": [
+            "workflowRevision"
+          ],
+          "workflowRevision": [
+            "workflowId"
+          ]
+        }
+      },
+      "RunPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunSummary"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "additionalProperties": false
+      },
+      "NodeSummary": {
+        "type": "object",
+        "properties": {
+          "nodeId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "type": {
+            "$ref": "#/components/schemas/NodeType"
+          },
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/NodeStatus"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicError"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "nodeId",
+          "type",
+          "name",
+          "state",
+          "note",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "Usage": {
+        "type": "object",
+        "properties": {
+          "inputTokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "outputTokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "totalTokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          }
+        },
+        "required": [
+          "inputTokens",
+          "outputTokens",
+          "totalTokens"
+        ],
+        "additionalProperties": false
+      },
+      "ModelCall": {
+        "type": "object",
+        "properties": {
+          "attemptId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "dispatching",
+              "succeeded",
+              "failed",
+              "unknown"
+            ]
+          },
+          "providerLabel": {
+            "type": "string"
+          },
+          "requestedModel": {
+            "type": "string"
+          },
+          "returnedModel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "completionId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "providerRequestId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "finishReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Usage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "httpStatus": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "request": {
+            "$ref": "#/components/schemas/DispatchedModelRequest"
+          },
+          "serviceTier": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "responseText": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "intentAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "durationMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          }
+        },
+        "required": [
+          "attemptId",
+          "status",
+          "providerLabel",
+          "requestedModel",
+          "returnedModel",
+          "completionId",
+          "providerRequestId",
+          "finishReason",
+          "usage",
+          "httpStatus",
+          "request",
+          "serviceTier",
+          "responseText"
+        ],
+        "additionalProperties": false
+      },
+      "NodeDetail": {
+        "type": "object",
+        "properties": {
+          "node": {
+            "$ref": "#/components/schemas/NodeSummary"
+          },
+          "input": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Context"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Context"
+                },
+                "minItems": 2
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "output": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Context"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "modelCall": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelCall"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approval": {
+            "$ref": "#/components/schemas/Approval"
+          },
+          "toolEvents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "seq",
+                "kind",
+                "at",
+                "data"
+              ],
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "mcp.started",
+                    "mcp.succeeded",
+                    "mcp.failed",
+                    "model.continued"
+                  ]
+                },
+                "data": {
+                  "type": "object"
+                },
+                "seq": {
+                  "type": "integer"
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "node",
+          "input",
+          "output",
+          "modelCall"
+        ],
+        "additionalProperties": false
+      },
+      "Approval": {
+        "type": "object",
+        "properties": {
+          "approvalId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "runId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nodeId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "cancelled"
+            ]
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "approvalId",
+          "runId",
+          "nodeId",
+          "status",
+          "prompt",
+          "createdAt",
+          "decidedAt"
+        ],
+        "additionalProperties": false
+      },
+      "EndOutput": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "RunSnapshot": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "$ref": "#/components/schemas/RunSummary"
+          },
+          "graph": {
+            "$ref": "#/components/schemas/Graph"
+          },
+          "input": {
+            "type": "string"
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NodeSummary"
+            }
+          },
+          "takenEdges": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+$"
+            }
+          },
+          "pendingApproval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Approval"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "outputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EndOutput"
+            }
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicError"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "workflowAvailable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "run",
+          "graph",
+          "input",
+          "nodes",
+          "takenEdges",
+          "pendingApproval",
+          "outputs",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "ApprovalAction": {
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "approve",
+              "reject"
+            ]
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "additionalProperties": false
+      },
+      "RunEvent": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "runId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "run.queued",
+              "run.started",
+              "run.waiting_approval",
+              "run.succeeded",
+              "run.failed",
+              "run.cancelled",
+              "node.started",
+              "node.succeeded",
+              "node.skipped",
+              "node.failed",
+              "node.cancelled",
+              "edge.taken",
+              "approval.requested",
+              "approval.resolved",
+              "model.intent_recorded",
+              "mcp.started",
+              "mcp.succeeded",
+              "mcp.failed",
+              "model.continued"
+            ]
+          },
+          "nodeId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "edgeId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "submitted",
+                  "approved",
+                  "restart"
+                ]
+              },
+              "note": {
+                "type": "string"
+              },
+              "error": {
+                "$ref": "#/components/schemas/PublicError"
+              },
+              "approvalId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "approvalStatus": {
+                "type": "string",
+                "enum": [
+                  "approved",
+                  "rejected",
+                  "cancelled"
+                ]
+              },
+              "attemptId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "callId": {
+                "type": "string"
+              },
+              "server": {
+                "type": "string"
+              },
+              "tool": {
+                "type": "string"
+              },
+              "round": {
+                "type": "integer"
+              },
+              "arguments": {
+                "type": "object"
+              },
+              "result": {
+                "type": "object"
+              },
+              "previousCompletionId": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "previousUsage": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "seq",
+          "runId",
+          "at",
+          "kind",
+          "data"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "node.started",
+                    "node.succeeded",
+                    "node.skipped",
+                    "node.failed",
+                    "node.cancelled",
+                    "approval.requested",
+                    "approval.resolved",
+                    "model.intent_recorded",
+                    "mcp.started",
+                    "mcp.succeeded",
+                    "mcp.failed",
+                    "model.continued"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "nodeId"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "edge.taken"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "edgeId"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "run.queued"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "data": {
+                  "required": [
+                    "reason"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "node.failed",
+                    "run.failed"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "data": {
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "approval.requested"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "data": {
+                  "required": [
+                    "approvalId"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "approval.resolved"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "data": {
+                  "required": [
+                    "approvalId",
+                    "approvalStatus"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "model.intent_recorded"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "data": {
+                  "required": [
+                    "attemptId"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      "DispatchedModelRequest": {
+        "type": "object",
+        "description": "发送意图中保存的公开正文白名单。记录失败与不确定调用时仍可查看实际消息。",
+        "required": [
+          "model",
+          "messages",
+          "stream"
+        ],
+        "properties": {
+          "model": {
+            "type": "string",
+            "minLength": 1
+          },
+          "messages": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "prefixItems": [
+              {
+                "type": "object",
+                "required": [
+                  "role",
+                  "content"
+                ],
+                "properties": {
+                  "role": {
+                    "const": "system"
+                  },
+                  "content": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": [
+                  "role",
+                  "content"
+                ],
+                "properties": {
+                  "role": {
+                    "const": "user"
+                  },
+                  "content": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            ],
+            "items": false
+          },
+          "stream": {
+            "const": false
+          },
+          "max_tokens": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "response_format": {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "json_object"
+              }
+            },
+            "additionalProperties": false
+          },
+          "max_completion_tokens": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reasoning_effort": {
+            "enum": [
+              "none",
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          "thinking": {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "enum": [
+                  "enabled",
+                  "disabled"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "service_tier": {
+            "enum": [
+              "default",
+              "priority"
+            ]
+          },
+          "tools": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "required": [
+                "type",
+                "function"
+              ],
+              "properties": {
+                "type": {
+                  "const": "function"
+                },
+                "function": {
+                  "type": "object",
+                  "required": [
+                    "name",
+                    "parameters"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "max_tokens"
+            ]
+          },
+          {
+            "required": [
+              "max_completion_tokens"
+            ]
+          }
+        ]
+      },
+      "ModelProfile": {
+        "type": "object",
+        "required": [
+          "id",
+          "provider",
+          "model",
+          "configured",
+          "reasoningEfforts",
+          "fastSupported"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "deepseek",
+              "openai",
+              "legacy"
+            ]
+          },
+          "model": {
+            "type": "string"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "reasoningEfforts": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "none",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          },
+          "fastSupported": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

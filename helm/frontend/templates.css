@@ -1,0 +1,56 @@
+.templates .ws-main{max-width:1500px;padding-top:28px}
+.tc-layout{display:grid;grid-template-columns:clamp(312px,26vw,368px) minmax(0,1fr);gap:20px;align-items:start}
+.tc-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.templates .ws-main{height:calc(100dvh - var(--workspace-header-height,56px));padding-block:18px;min-height:560px;display:flex;flex-direction:column}
+.tc-layout{flex:1;min-height:0;align-items:stretch}
+.tc-side{display:flex;flex-direction:column;min-height:0}
+#tc-list{overflow:auto;scroll-padding-block:5px;min-height:0}
+#tc-notice{background:var(--accent-tint);padding:10px 14px;font-size:13px;line-height:1.55}
+#tc-notice .ws-link{margin-left:8px;padding:2px 0}
+.tc-filters{padding:16px;display:grid;grid-template-columns:1fr 1fr;gap:12px;border-bottom:1px solid var(--line);align-items:center;font-size:13px}
+.tc-filters label{display:inline-flex;align-items:center;gap:5px}
+.tc-filters input{accent-color:var(--accent)}
+#tc-count{text-align:right;color:var(--muted)}
+.templates :is(select,input[type=text]){box-sizing:border-box;min-width:0;min-height:35px;padding:6px 9px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font:inherit}
+#tc-list{display:grid;padding:7px;gap:3px}
+.tc-entry{display:grid;grid-template-columns:34px 1fr auto;gap:5px 10px;align-items:center;border:1px solid transparent;border-radius:8px;padding:10px;background:transparent;color:var(--ink);text-align:left;cursor:pointer}
+.tc-entry:hover{background:var(--soft)}
+.tc-entry[aria-pressed=true]{background:var(--accent-tint);border-color:var(--accent);color:var(--accent)}
+.tc-entry .ws-glyph{grid-row:span 2;width:33px;height:33px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--accent)}
+.tc-entry strong{font-size:14px}
+.tc-entry small{grid-column:2/4;font-size:12px;color:var(--muted)}
+.tc-entry em{line-height:1.4;font-style:normal;font-size:12px;color:var(--muted)}
+.tc-entry em[data-ready=true]{color:var(--ok,#178763)}
+.tc-main{min-width:0;min-height:0;overflow:auto;padding:0 22px 22px;scroll-padding-block:88px 12px}
+.tc-main>.tc-bar:first-child{
+  position:sticky;top:0;z-index:1;min-height:68px;background:var(--surface);border-bottom:1px solid var(--hair);
+}
+.tc-main:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tc-main h2,.tc-main h3{margin:0 auto 0 0;font-size:21px}
+.tc-main h3{font-size:17px}
+.tc-main p{font-size:14px;line-height:1.65;color:var(--muted);margin:10px 0}
+#tc-tags,.tc-path,#tc-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#tc-tags span{padding:4px 9px;font-size:12px;border-radius:5px;background:var(--accent-tint);color:var(--accent);font-weight:600}
+.tc-path{padding:12px 14px;background:var(--soft);border-radius:8px;margin:14px 0;font-size:13px;line-height:1.6}
+.tc-path span{padding:4px 8px;border:1px solid var(--line);border-radius:5px;background:var(--surface)}
+.tc-head{padding-top:18px;margin-top:20px;border-top:1px solid var(--line)}
+#tc-results{display:grid;gap:10px}
+.tc-case{padding:14px 16px;border:1px solid var(--line);border-radius:9px;overflow-wrap:anywhere}
+.tc-case .tc-bar strong{font-size:14px;margin-right:auto}
+.tc-case .tc-bar span{font-size:13px;color:var(--muted)}
+.tc-case[data-verdict=pass] .tc-bar span{color:var(--ok,#188760)}
+.tc-case[data-verdict=fail] .tc-bar span{color:var(--danger,#c74a49)}
+.tc-case .tc-bar .ws-link{padding-block:2px}
+.tc-case label{display:flex;gap:10px;align-items:center;font-size:13px}
+.tc-case input{flex:1}
+.tc-case output{display:grid;gap:5px;white-space:pre-wrap;font-size:13px;line-height:1.65;margin-top:10px}
+.tc-case output:empty{display:none}
+.tc-case output a{color:var(--accent);text-decoration:underline}
+#tc-safe{display:grid;gap:8px}
+#tc-safe label{display:flex;align-items:center;gap:7px;font-size:14px}
+#tc-safe label:has(:disabled){color:var(--muted)}
+#tc-tools select{max-width:350px}
+#tc-status:empty{display:none}
+.templates .tc-filters input[type=checkbox],.templates #tc-safe input[type=checkbox]{flex:0 0 16px;width:16px;height:16px;min-height:0;padding:0;margin:0;accent-color:var(--accent)}
+.tc-path>div{width:100%;line-height:2.15}
+.tc-filters label{white-space:nowrap;gap:8px}

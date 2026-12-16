@@ -1,0 +1,2194 @@
+{
+  "date": "2026-12-11",
+  "sourceSha256": {
+    "catalog.js": "aeebe2cbc584df8487b0e144d13662f4e4d1670b197329f95c9a6746f1e1a2d8",
+    "workflow.js": "3c20670489f5c9f97c81603ccee808462e2d9142cdaf9eb255a29f3ea7fd1727"
+  },
+  "description": "browserBaseline 来自现有浏览器执行器，stubReply 为契约替身。serverExpected 记录服务端差异。live-model-gate 是需另行授权的样例，请在运行时生成独立随机标记。",
+  "cases": [
+    {
+      "id": "minimal",
+      "request": {
+        "graph": {
+          "version": 1,
+          "name": "模板独立运行",
+          "nodes": [
+            {
+              "id": "s",
+              "type": "start",
+              "x": 0,
+              "y": 0,
+              "name": "s",
+              "config": {
+                "sample": "请查一下订单 A1024 的物流进度。"
+              }
+            },
+            {
+              "id": "p",
+              "type": "prompt",
+              "x": 200,
+              "y": 65,
+              "name": "p",
+              "config": {
+                "template": "已收到：{{question}}"
+              }
+            },
+            {
+              "id": "z",
+              "type": "end",
+              "x": 400,
+              "y": 0,
+              "name": "z",
+              "config": {
+                "template": "{{text}}"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "id": "e1",
+              "from": "s",
+              "port": "next",
+              "to": "p"
+            },
+            {
+              "id": "e2",
+              "from": "p",
+              "port": "next",
+              "to": "z"
+            }
+          ]
+        },
+        "input": "验证新画布"
+      },
+      "inspect": [
+        "p"
+      ],
+      "browserBaseline": {
+        "status": "succeeded",
+        "outputs": [
+          {
+            "id": "z",
+            "name": "z",
+            "text": "已收到：验证新画布"
+          }
+        ],
+        "states": {
+          "s": "done",
+          "p": "done",
+          "z": "done"
+        },
+        "doneOrder": [
+          "s",
+          "p",
+          "z"
+        ],
+        "takenEdges": [
+          "e1",
+          "e2"
+        ],
+        "modelAdapterCalls": 0,
+        "approvalPrompts": 0,
+        "records": {
+          "p": {
+            "id": "p",
+            "state": "done",
+            "input": {
+              "question": "验证新画布",
+              "text": "验证新画布",
+              "vars": {}
+            },
+            "output": {
+              "question": "验证新画布",
+              "text": "已收到：验证新画布",
+              "vars": {}
+            },
+            "note": ""
+          }
+        }
+      }
+    },
+    {
+      "id": "support-order",
+      "request": {
+        "graph": {
+          "version": 1,
+          "name": "客服问题分流",
+          "nodes": [
+            {
+              "id": "start",
+              "type": "start",
+              "x": 0,
+              "y": 116,
+              "name": "用户输入",
+              "config": {
+                "sample": "请查一下订单 A1024 的物流进度。"
+              }
+            },
+            {
+              "id": "route",
+              "type": "branch",
+              "x": 235,
+              "y": 99,
+              "name": "判断订单问题",
+              "config": {
+                "field": "question",
+                "operator": "contains",
+                "match": "订单, 物流, 快递"
+              }
+            },
+            {
+              "id": "order",
+              "type": "tool",
+              "x": 480,
+              "y": 12,
+              "name": "查询订单",
+              "config": {
+                "tool": "order",
+                "argument": "{{question}}"
+              }
+            },
+            {
+              "id": "docs",
+              "type": "knowledge",
+              "x": 480,
+              "y": 220,
+              "name": "检索服务知识",
+              "config": {
+                "collection": "support",
+                "query": "{{question}}"
+              }
+            },
+            {
+              "id": "model",
+              "type": "llm",
+              "x": 730,
+              "y": 116,
+              "name": "生成答复",
+              "config": {
+                "instruction": "根据参考资料直接回答用户。",
+                "template": "问题：{{question}}\n参考资料：{{text}}",
+                "format": "plain"
+              }
+            },
+            {
+              "id": "end",
+              "type": "end",
+              "x": 966,
+              "y": 116,
+              "name": "返回结果",
+              "config": {
+                "template": "{{text}}"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "id": "e1",
+              "from": "start",
+              "port": "next",
+              "to": "route"
+            },
+            {
+              "id": "e2",
+              "from": "route",
+              "port": "yes",
+              "to": "order"
+            },
+            {
+              "id": "e3",
+              "from": "route",
+              "port": "no",
+              "to": "docs"
+            },
+            {
+              "id": "e4",
+              "from": "order",
+              "port": "next",
+              "to": "model"
+            },
+            {
+              "id": "e5",
+              "from": "docs",
+              "port": "next",
+              "to": "model"
+            },
+            {
+              "id": "e6",
+              "from": "model",
+              "port": "next",
+              "to": "end"
+            }
+          ]
+        },
+        "input": "查订单 A1024 的物流进度"
+      },
+      "stubReply": "契约替身：订单结果已收到",
+      "inspect": [
+        "order",
+        "model"
+      ],
+      "browserBaseline": {
+        "status": "succeeded",
+        "outputs": [
+          {
+            "id": "end",
+            "name": "返回结果",
+            "text": "契约替身：订单结果已收到"
+          }
+        ],
+        "states": {
+          "start": "done",
+          "route": "done",
+          "order": "done",
+          "docs": "skipped",
+          "model": "done",
+          "end": "done"
+        },
+        "doneOrder": [
+          "start",
+          "route",
+          "order",
+          "model",
+          "end"
+        ],
+        "takenEdges": [
+          "e1",
+          "e2",
+          "e4",
+          "e6"
+        ],
+        "modelAdapterCalls": 1,
+        "approvalPrompts": 0,
+        "records": {
+          "order": {
+            "id": "order",
+            "state": "done",
+            "input": {
+              "question": "查订单 A1024 的物流进度",
+              "text": "查订单 A1024 的物流进度",
+              "vars": {}
+            },
+            "output": {
+              "question": "查订单 A1024 的物流进度",
+              "text": "订单 A1024 已发货，快递已到达深圳分拨中心。",
+              "vars": {},
+              "toolResult": {
+                "orderId": "A1024",
+                "found": true,
+                "status": "已发货",
+                "detail": "快递已到达深圳分拨中心。"
+              }
+            },
+            "note": "lookup_order"
+          },
+          "model": {
+            "id": "model",
+            "state": "done",
+            "input": {
+              "question": "查订单 A1024 的物流进度",
+              "text": "订单 A1024 已发货，快递已到达深圳分拨中心。",
+              "vars": {},
+              "toolResult": {
+                "orderId": "A1024",
+                "found": true,
+                "status": "已发货",
+                "detail": "快递已到达深圳分拨中心。"
+              }
+            },
+            "output": {
+              "question": "查订单 A1024 的物流进度",
+              "text": "契约替身：订单结果已收到",
+              "vars": {},
+              "toolResult": {
+                "orderId": "A1024",
+                "found": true,
+                "status": "已发货",
+                "detail": "快递已到达深圳分拨中心。"
+              },
+              "modelRequest": {
+                "instruction": "根据参考资料直接回答用户。",
+                "prompt": "问题：查订单 A1024 的物流进度\n参考资料：订单 A1024 已发货，快递已到达深圳分拨中心。",
+                "format": "plain"
+              }
+            },
+            "note": "模型适配器已返回"
+          }
+        }
+      }
+    },
+    {
+      "id": "support-refund",
+      "request": {
+        "graph": {
+          "version": 1,
+          "name": "客服问题分流",
+          "nodes": [
+            {
+              "id": "start",
+              "type": "start",
+              "x": 0,
+              "y": 116,
+              "name": "用户输入",
+              "config": {
+                "sample": "请查一下订单 A1024 的物流进度。"
+              }
+            },
+            {
+              "id": "route",
+              "type": "branch",
+              "x": 235,
+              "y": 99,
+              "name": "判断订单问题",
+              "config": {
+                "field": "question",
+                "operator": "contains",
+                "match": "订单, 物流, 快递"
+              }
+            },
+            {
+              "id": "order",
+              "type": "tool",
+              "x": 480,
+              "y": 12,
+              "name": "查询订单",
+              "config": {
+                "tool": "order",
+                "argument": "{{question}}"
+              }
+            },
+            {
+              "id": "docs",
+              "type": "knowledge",
+              "x": 480,
+              "y": 220,
+              "name": "检索服务知识",
+              "config": {
+                "collection": "support",
+                "query": "{{question}}"
+              }
+            },
+            {
+              "id": "model",
+              "type": "llm",
+              "x": 730,
+              "y": 116,
+              "name": "生成答复",
+              "config": {
+                "instruction": "根据参考资料直接回答用户。",
+                "template": "问题：{{question}}\n参考资料：{{text}}",
+                "format": "plain"
+              }
+            },
+            {
+              "id": "end",
+              "type": "end",
+              "x": 966,
+              "y": 116,
+              "name": "返回结果",
+              "config": {
+                "template": "{{text}}"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "id": "e1",
+              "from": "start",
+              "port": "next",
+              "to": "route"
+            },
+            {
+              "id": "e2",
+              "from": "route",
+              "port": "yes",
+              "to": "order"
+            },
+            {
+              "id": "e3",
+              "from": "route",
+              "port": "no",
+              "to": "docs"
+            },
+            {
+              "id": "e4",
+              "from": "order",
+              "port": "next",
+              "to": "model"
+            },
+            {
+              "id": "e5",
+              "from": "docs",
+              "port": "next",
+              "to": "model"
+            },
+            {
+              "id": "e6",
+              "from": "model",
+              "port": "next",
+              "to": "end"
+            }
+          ]
+        },
+        "input": "签收后还能申请退货吗？"
+      },
+      "stubReply": "契约替身：退货资料已收到",
+      "inspect": [
+        "docs",
+        "model"
+      ],
+      "browserBaseline": {
+        "status": "succeeded",
+        "outputs": [
+          {
+            "id": "end",
+            "name": "返回结果",
+            "text": "契约替身：退货资料已收到"
+          }
+        ],
+        "states": {
+          "start": "done",
+          "route": "done",
+          "order": "skipped",
+          "docs": "done",
+          "model": "done",
+          "end": "done"
+        },
+        "doneOrder": [
+          "start",
+          "route",
+          "docs",
+          "model",
+          "end"
+        ],
+        "takenEdges": [
+          "e1",
+          "e3",
+          "e5",
+          "e6"
+        ],
+        "modelAdapterCalls": 1,
+        "approvalPrompts": 0,
+        "records": {
+          "docs": {
+            "id": "docs",
+            "state": "done",
+            "input": {
+              "question": "签收后还能申请退货吗？",
+              "text": "签收后还能申请退货吗？",
+              "vars": {}
+            },
+            "output": {
+              "question": "签收后还能申请退货吗？",
+              "text": "签收后 7 天内可申请退货。请在订单详情里提交申请，并保留商品包装。",
+              "vars": {},
+              "reference": "售后与退换货"
+            },
+            "note": "命中 1 条资料"
+          },
+          "model": {
+            "id": "model",
+            "state": "done",
+            "input": {
+              "question": "签收后还能申请退货吗？",
+              "text": "签收后 7 天内可申请退货。请在订单详情里提交申请，并保留商品包装。",
+              "vars": {},
+              "reference": "售后与退换货"
+            },
+            "output": {
+              "question": "签收后还能申请退货吗？",
+              "text": "契约替身：退货资料已收到",
+              "vars": {},
+              "reference": "售后与退换货",
+              "modelRequest": {
+                "instruction": "根据参考资料直接回答用户。",
+                "prompt": "问题：签收后还能申请退货吗？\n参考资料：签收后 7 天内可申请退货。请在订单详情里提交申请，并保留商品包装。",
+                "format": "plain"
+              }
+            },
+            "note": "模型适配器已返回"
+          }
+        }
+      }
+    },
+    {
+      "id": "review-approve",
+      "request": {
+        "graph": {
+          "version": 1,
+          "name": "答复人工审核",
+          "nodes": [
+            {
+              "id": "start",
+              "type": "start",
+              "x": 0,
+              "y": 0,
+              "name": "用户输入",
+              "config": {
+                "sample": "门店周六几点开放？"
+              }
+            },
+            {
+              "id": "docs",
+              "type": "knowledge",
+              "x": 232,
+              "y": 0,
+              "name": "检索门店指南",
+              "config": {
+                "collection": "store",
+                "query": "{{question}}"
+              }
+            },
+            {
+              "id": "model",
+              "type": "llm",
+              "x": 464,
+              "y": 0,
+              "name": "生成草稿",
+              "config": {
+                "instruction": "根据参考资料直接回答用户。",
+                "template": "问题：{{question}}\n参考资料：{{text}}",
+                "format": "plain"
+              }
+            },
+            {
+              "id": "review",
+              "type": "human",
+              "x": 696,
+              "y": 0,
+              "name": "人工复核",
+              "config": {
+                "message": "请核对生成的答复，确认后继续。"
+              }
+            },
+            {
+              "id": "end",
+              "type": "end",
+              "x": 928,
+              "y": 0,
+              "name": "返回答复",
+              "config": {
+                "template": "{{text}}"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "id": "e1",
+              "from": "start",
+              "port": "next",
+              "to": "docs"
+            },
+            {
+              "id": "e2",
+              "from": "docs",
+              "port": "next",
+              "to": "model"
+            },
+            {
+              "id": "e3",
+              "from": "model",
+              "port": "next",
+              "to": "review"
+            },
+            {
+              "id": "e4",
+              "from": "review",
+              "port": "next",
+              "to": "end"
+            }
+          ]
+        },
+        "input": "门店周六几点开放？"
+      },
+      "stubReply": "契约替身：周六营业",
+      "approve": true,
+      "inspect": [
+        "review"
+      ],
+      "browserBaseline": {
+        "status": "succeeded",
+        "outputs": [
+          {
+            "id": "end",
+            "name": "返回答复",
+            "text": "契约替身：周六营业"
+          }
+        ],
+        "states": {
+          "start": "done",
+          "docs": "done",
+          "model": "done",
+          "review": "done",
+          "end": "done"
+        },
+        "doneOrder": [
+          "start",
+          "docs",
+          "model",
+          "review",
+          "end"
+        ],
+        "takenEdges": [
+          "e1",
+          "e2",
+          "e3",
+          "e4"
+        ],
+        "modelAdapterCalls": 1,
+        "approvalPrompts": 1,
+        "records": {
+          "review": {
+            "id": "review",
+            "state": "done",
+            "input": {
+              "question": "门店周六几点开放？",
+              "text": "契约替身：周六营业",
+              "vars": {},
+              "reference": "南山店营业时段",
+              "modelRequest": {
+                "instruction": "根据参考资料直接回答用户。",
+                "prompt": "问题：门店周六几点开放？\n参考资料：南山店周一至周六 10:00–18:00 营业，周日休息。",
+                "format": "plain"
+              }
+            },
+            "output": {
+              "question": "门店周六几点开放？",
+              "text": "契约替身：周六营业",
+              "vars": {},
+              "reference": "南山店营业时段",
+              "modelRequest": {
+                "instruction": "根据参考资料直接回答用户。",
+                "prompt": "问题：门店周六几点开放？\n参考资料：南山店周一至周六 10:00–18:00 营业，周日休息。",
+                "format": "plain"
+              },
+              "approved": true
+            },
+            "note": "已通过"
+          }
+        }
+      }
+    },
+    {
+      "id": "review-reject",
+      "request": {
+        "graph": {
+          "version": 1,
+          "name": "答复人工审核",
+          "nodes": [
+            {
+              "id": "start",
+              "type": "start",
+              "x": 0,
+              "y": 0,
+              "name": "用户输入",
+              "config": {
+                "sample": "门店周六几点开放？"
+              }
+            },
+            {
+              "id": "docs",
+              "type": "knowledge",
+              "x": 232,
+              "y": 0,
+              "name": "检索门店指南",
+              "config": {
+                "collection": "store",
+                "query": "{{question}}"
+              }
+            },
+            {
+              "id": "model",
+              "type": "llm",
+              "x": 464,
+              "y": 0,
+              "name": "生成草稿",
+              "config": {
+                "instruction": "根据参考资料直接回答用户。",
+                "template": "问题：{{question}}\n参考资料：{{text}}",
+                "format": "plain"
+              }
+            },
+            {
+              "id": "review",
+              "type": "human",
+              "x": 696,
+              "y": 0,
+              "name": "人工复核",
+              "config": {
+                "message": "请核对生成的答复，确认后继续。"
+              }
+            },
+            {
+              "id": "end",
+              "type": "end",
+              "x": 928,
+              "y": 0,
+              "name": "返回答复",
+              "config": {
+                "template": "{{text}}"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "id": "e1",
+              "from": "start",
+              "port": "next",
+              "to": "docs"
+            },
+            {
+              "id": "e2",
+              "from": "docs",
+              "port": "next",
+              "to": "model"
+            },
+            {
+              "id": "e3",
+              "from": "model",
+              "port": "next",
+              "to": "review"
+            },
+            {
+              "id": "e4",
+              "from": "review",
+              "port": "next",
+              "to": "end"
+            }
+          ]
+        },
+        "input": "门店周六几点开放？"
+      },
+      "stubReply": "契约替身：测试草稿",
+      "approve": false,
+      "serverExpected": {
+        "status": "failed",
+        "error": "APPROVAL_REJECTED"
+      },
+      "browserBaseline": {
+        "status": "failed",
+        "message": "审核人已拒绝本次结果。",
+        "states": {
+          "start": "done",
+          "docs": "done",
+          "model": "done",
+          "review": "failed"
+        },
+        "doneOrder": [
+          "start",
+          "docs",
+          "model"
+        ],
+        "takenEdges": [
+          "e1",
+          "e2",
+          "e3"
+        ],
+        "modelAdapterCalls": 1,
+        "approvalPrompts": 1
+      }
+    },
+    {
+      "id": "fork-join",
+      "request": {
+        "graph": {
+          "version": 1,
+          "name": "汇合顺序",
+          "nodes": [
+            {
+              "id": "s",
+              "type": "start",
+              "x": 0,
+              "y": 0,
+              "name": "s",
+              "config": {
+                "sample": "请查一下订单 A1024 的物流进度。"
+              }
+            },
+            {
+              "id": "B",
+              "type": "prompt",
+              "x": 200,
+              "y": 65,
+              "name": "B",
+              "config": {
+                "template": "B"
+              }
+            },
+            {
+              "id": "A",
+              "type": "prompt",
+              "x": 400,
+              "y": 0,
+              "name": "A",
+              "config": {
+                "template": "A"
+              }
+            },
+            {
+              "id": "b",
+              "type": "variable",
+              "x": 600,
+              "y": 65,
+              "name": "b",
+              "config": {
+                "key": "k",
+                "value": "B"
+              }
+            },
+            {
+              "id": "a",
+              "type": "variable",
+              "x": 800,
+              "y": 0,
+              "name": "a",
+              "config": {
+                "key": "k",
+                "value": "A"
+              }
+            },
+            {
+              "id": "m",
+              "type": "merge",
+              "x": 1000,
+              "y": 65,
+              "name": "m",
+              "config": {
+                "separator": "bullet"
+              }
+            },
+            {
+              "id": "z2",
+              "type": "end",
+              "x": 1200,
+              "y": 0,
+              "name": "z2",
+              "config": {
+                "template": "{{text}}"
+              }
+            },
+            {
+              "id": "z1",
+              "type": "end",
+              "x": 1400,
+              "y": 65,
+              "name": "z1",
+              "config": {
+                "template": "{{text}}"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "id": "e1",
+              "from": "s",
+              "port": "next",
+              "to": "B"
+            },
+            {
+              "id": "e2",
+              "from": "s",
+              "port": "next",
+              "to": "A"
+            },
+            {
+              "id": "e3",
+              "from": "B",
+              "port": "next",
+              "to": "b"
+            },
+            {
+              "id": "e4",
+              "from": "A",
+              "port": "next",
+              "to": "a"
+            },
+            {
+              "id": "e5",
+              "from": "a",
+              "port": "next",
+              "to": "m"
+            },
+            {
+              "id": "e6",
+              "from": "b",
+              "port": "next",
+              "to": "m"
+            },
+            {
+              "id": "e7",
+              "from": "m",
+              "port": "next",
+              "to": "z2"
+            },
+            {
+              "id": "e8",
+              "from": "m",
+              "port": "next",
+              "to": "z1"
+            }
+          ]
+        },
+        "input": "合并"
+      },
+      "inspect": [
+        "m"
+      ],
+      "browserBaseline": {
+        "status": "succeeded",
+        "outputs": [
+          {
+            "id": "z2",
+            "name": "z2",
+            "text": "• A\n• B"
+          },
+          {
+            "id": "z1",
+            "name": "z1",
+            "text": "• A\n• B"
+          }
+        ],
+        "states": {
+          "s": "done",
+          "B": "done",
+          "A": "done",
+          "b": "done",
+          "a": "done",
+          "m": "done",
+          "z2": "done",
+          "z1": "done"
+        },
+        "doneOrder": [
+          "s",
+          "B",
+          "A",
+          "b",
+          "a",
+          "m",
+          "z2",
+          "z1"
+        ],
+        "takenEdges": [
+          "e1",
+          "e2",
+          "e3",
+          "e4",
+          "e6",
+          "e5",
+          "e7",
+          "e8"
+        ],
+        "modelAdapterCalls": 0,
+        "approvalPrompts": 0,
+        "records": {
+          "m": {
+            "id": "m",
+            "state": "done",
+            "input": [
+              {
+                "question": "合并",
+                "text": "A",
+                "vars": {
+                  "k": "A"
+                },
+                "_scopeWrites": {
+                  "vars": { "k": 4 }
+                }
+              },
+              {
+                "question": "合并",
+                "text": "B",
+                "vars": {
+                  "k": "B"
+                },
+                "_scopeWrites": {
+                  "vars": { "k": 3 }
+                }
+              }
+            ],
+            "output": {
+              "question": "合并",
+              "text": "• A\n• B",
+              "vars": {
+                "k": "A"
+              },
+              "_scopeWrites": {
+                "vars": { "k": 4 }
+              }
+            },
+            "note": "合并 2 路 · vars.k 采用 a，覆盖 b"
+          }
+        }
+      }
+    },
+    {
+      "id": "classification",
+      "request": {
+        "graph": {
+          "version": 1,
+          "name": "按分类判断",
+          "nodes": [
+            {
+              "id": "s",
+              "type": "start",
+              "x": 0,
+              "y": 0,
+              "name": "s",
+              "config": {
+                "sample": "请查一下订单 A1024 的物流进度。"
+              }
+            },
+            {
+              "id": "c",
+              "type": "classify",
+              "x": 200,
+              "y": 65,
+              "name": "c",
+              "config": {
+                "rules": "物流 = 快递\n售后 = 退款\n坏规则",
+                "fallback": "其他"
+              }
+            },
+            {
+              "id": "b",
+              "type": "branch",
+              "x": 400,
+              "y": 0,
+              "name": "b",
+              "config": {
+                "field": "category",
+                "operator": "equals",
+                "match": "物流"
+              }
+            },
+            {
+              "id": "t",
+              "type": "text",
+              "x": 600,
+              "y": 65,
+              "name": "t",
+              "config": {
+                "operation": "orderId",
+                "source": "{{text}}"
+              }
+            },
+            {
+              "id": "z",
+              "type": "end",
+              "x": 800,
+              "y": 0,
+              "name": "z",
+              "config": {
+                "template": "{{text}}"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "id": "e1",
+              "from": "s",
+              "port": "next",
+              "to": "c"
+            },
+            {
+              "id": "e2",
+              "from": "c",
+              "port": "next",
+              "to": "b"
+            },
+            {
+              "id": "e3",
+              "from": "b",
+              "port": "yes",
+              "to": "t"
+            },
+            {
+              "id": "e4",
+              "from": "t",
+              "port": "next",
+              "to": "z"
+            }
+          ]
+        },
+        "input": "退款、快递 xa1024 B2048"
+      },
+      "inspect": [
+        "c",
+        "t"
+      ],
+      "browserBaseline": {
+        "status": "succeeded",
+        "outputs": [
+          {
+            "id": "z",
+            "name": "z",
+            "text": "B2048"
+          }
+        ],
+        "states": {
+          "s": "done",
+          "c": "done",
+          "b": "done",
+          "t": "done",
+          "z": "done"
+        },
+        "doneOrder": [
+          "s",
+          "c",
+          "b",
+          "t",
+          "z"
+        ],
+        "takenEdges": [
+          "e1",
+          "e2",
+          "e3",
+          "e4"
+        ],
+        "modelAdapterCalls": 0,
+        "approvalPrompts": 0,
+        "records": {
+          "c": {
+            "id": "c",
+            "state": "done",
+            "input": {
+              "question": "退款、快递 xa1024 B2048",
+              "text": "退款、快递 xa1024 B2048",
+              "vars": {}
+            },
+            "output": {
+              "question": "退款、快递 xa1024 B2048",
+              "text": "退款、快递 xa1024 B2048",
+              "vars": {},
+              "category": "物流"
+            },
+            "note": "物流"
+          },
+          "t": {
+            "id": "t",
+            "state": "done",
+            "input": {
+              "question": "退款、快递 xa1024 B2048",
+              "text": "退款、快递 xa1024 B2048",
+              "vars": {},
+              "category": "物流"
+            },
+            "output": {
+              "question": "退款、快递 xa1024 B2048",
+              "text": "B2048",
+              "vars": {},
+              "category": "物流"
+            },
+            "note": ""
+          }
+        }
+      }
+    },
+    {
+      "id": "unicode-count",
+      "request": {
+        "graph": {
+          "version": 1,
+          "name": "码点计数",
+          "nodes": [
+            {
+              "id": "s",
+              "type": "start",
+              "x": 0,
+              "y": 0,
+              "name": "s",
+              "config": {
+                "sample": "请查一下订单 A1024 的物流进度。"
+              }
+            },
+            {
+              "id": "t",
+              "type": "tool",
+              "x": 200,
+              "y": 65,
+              "name": "t",
+              "config": {
+                "tool": "length",
+                "argument": "{{text}}"
+              }
+            },
+            {
+              "id": "z",
+              "type": "end",
+              "x": 400,
+              "y": 0,
+              "name": "z",
+              "config": {
+                "template": "{{text}}"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "id": "e1",
+              "from": "s",
+              "port": "next",
+              "to": "t"
+            },
+            {
+              "id": "e2",
+              "from": "t",
+              "port": "next",
+              "to": "z"
+            }
+          ]
+        },
+        "input": "A👨‍👩‍👧‍👦é"
+      },
+      "inspect": [
+        "t"
+      ],
+      "browserBaseline": {
+        "status": "succeeded",
+        "outputs": [
+          {
+            "id": "z",
+            "name": "z",
+            "text": "10"
+          }
+        ],
+        "states": {
+          "s": "done",
+          "t": "done",
+          "z": "done"
+        },
+        "doneOrder": [
+          "s",
+          "t",
+          "z"
+        ],
+        "takenEdges": [
+          "e1",
+          "e2"
+        ],
+        "modelAdapterCalls": 0,
+        "approvalPrompts": 0,
+        "records": {
+          "t": {
+            "id": "t",
+            "state": "done",
+            "input": {
+              "question": "A👨‍👩‍👧‍👦é",
+              "text": "A👨‍👩‍👧‍👦é",
+              "vars": {}
+            },
+            "output": {
+              "question": "A👨‍👩‍👧‍👦é",
+              "text": "10",
+              "vars": {},
+              "toolResult": {
+                "count": 10
+              }
+            },
+            "note": "count_characters"
+          }
+        }
+      }
+    },
+    {
+      "id": "missing-variable",
+      "request": {
+        "graph": {
+          "version": 1,
+          "name": "缺少变量",
+          "nodes": [
+            {
+              "id": "s",
+              "type": "start",
+              "x": 0,
+              "y": 0,
+              "name": "s",
+              "config": {
+                "sample": "请查一下订单 A1024 的物流进度。"
+              }
+            },
+            {
+              "id": "p",
+              "type": "prompt",
+              "x": 200,
+              "y": 65,
+              "name": "p",
+              "config": {
+                "template": "{{vars.missing}}"
+              }
+            },
+            {
+              "id": "z",
+              "type": "end",
+              "x": 400,
+              "y": 0,
+              "name": "z",
+              "config": {
+                "template": "{{text}}"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "id": "e1",
+              "from": "s",
+              "port": "next",
+              "to": "p"
+            },
+            {
+              "id": "e2",
+              "from": "p",
+              "port": "next",
+              "to": "z"
+            }
+          ]
+        },
+        "input": "测试"
+      },
+      "serverExpected": {
+        "status": "failed",
+        "error": "TEMPLATE_FIELD_MISSING"
+      },
+      "browserBaseline": {
+        "status": "failed",
+        "message": "找不到上游字段「vars.missing」。请检查模板或连线。",
+        "states": {
+          "s": "done",
+          "p": "failed"
+        },
+        "doneOrder": [
+          "s"
+        ],
+        "takenEdges": [
+          "e1"
+        ],
+        "modelAdapterCalls": 0,
+        "approvalPrompts": 0
+      }
+    },
+    {
+      "id": "dead-branch",
+      "request": {
+        "graph": {
+          "version": 1,
+          "name": "选中空端口",
+          "nodes": [
+            {
+              "id": "s",
+              "type": "start",
+              "x": 0,
+              "y": 0,
+              "name": "s",
+              "config": {
+                "sample": "请查一下订单 A1024 的物流进度。"
+              }
+            },
+            {
+              "id": "b",
+              "type": "branch",
+              "x": 200,
+              "y": 65,
+              "name": "b",
+              "config": {
+                "field": "question",
+                "operator": "equals",
+                "match": "yes"
+              }
+            },
+            {
+              "id": "z",
+              "type": "end",
+              "x": 400,
+              "y": 0,
+              "name": "z",
+              "config": {
+                "template": "{{text}}"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "id": "e1",
+              "from": "s",
+              "port": "next",
+              "to": "b"
+            },
+            {
+              "id": "e2",
+              "from": "b",
+              "port": "yes",
+              "to": "z"
+            }
+          ]
+        },
+        "input": "  YES "
+      },
+      "serverExpected": {
+        "status": "failed",
+        "error": "NODE_DEAD_END"
+      },
+      "browserBaseline": {
+        "status": "failed",
+        "message": "「否」端口尚未连接，请接到下游节点。",
+        "states": {
+          "s": "done",
+          "b": "failed"
+        },
+        "doneOrder": [
+          "s"
+        ],
+        "takenEdges": [
+          "e1"
+        ],
+        "modelAdapterCalls": 0,
+        "approvalPrompts": 0
+      }
+    },
+    {
+      "id": "isolated-model",
+      "request": {
+        "graph": {
+          "version": 1,
+          "name": "模板独立运行",
+          "nodes": [
+            {
+              "id": "s",
+              "type": "start",
+              "x": 0,
+              "y": 0,
+              "name": "s",
+              "config": {
+                "sample": "请查一下订单 A1024 的物流进度。"
+              }
+            },
+            {
+              "id": "p",
+              "type": "prompt",
+              "x": 200,
+              "y": 65,
+              "name": "p",
+              "config": {
+                "template": "已收到：{{question}}"
+              }
+            },
+            {
+              "id": "z",
+              "type": "end",
+              "x": 400,
+              "y": 0,
+              "name": "z",
+              "config": {
+                "template": "{{text}}"
+              }
+            },
+            {
+              "id": "detached",
+              "type": "llm",
+              "x": 0,
+              "y": 400,
+              "name": "大模型",
+              "config": {
+                "instruction": "根据参考资料直接回答用户。",
+                "template": "问题：{{question}}\n参考资料：{{text}}",
+                "format": "plain"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "id": "e1",
+              "from": "s",
+              "port": "next",
+              "to": "p"
+            },
+            {
+              "id": "e2",
+              "from": "p",
+              "port": "next",
+              "to": "z"
+            }
+          ]
+        },
+        "input": "验证新画布"
+      },
+      "inspect": [
+        "detached"
+      ],
+      "browserBaseline": {
+        "status": "succeeded",
+        "outputs": [
+          {
+            "id": "z",
+            "name": "z",
+            "text": "已收到：验证新画布"
+          }
+        ],
+        "states": {
+          "s": "done",
+          "detached": "skipped",
+          "p": "done",
+          "z": "done"
+        },
+        "doneOrder": [
+          "s",
+          "p",
+          "z"
+        ],
+        "takenEdges": [
+          "e1",
+          "e2"
+        ],
+        "modelAdapterCalls": 0,
+        "approvalPrompts": 0,
+        "records": {
+          "detached": {
+            "id": "detached",
+            "state": "skipped"
+          }
+        }
+      }
+    },
+    {
+      "id": "cyclic-graph",
+      "request": {
+        "graph": {
+          "version": 1,
+          "name": "客服问题分流",
+          "nodes": [
+            {
+              "id": "start",
+              "type": "start",
+              "x": 0,
+              "y": 116,
+              "name": "用户输入",
+              "config": {
+                "sample": "请查一下订单 A1024 的物流进度。"
+              }
+            },
+            {
+              "id": "route",
+              "type": "branch",
+              "x": 235,
+              "y": 99,
+              "name": "判断订单问题",
+              "config": {
+                "field": "question",
+                "operator": "contains",
+                "match": "订单, 物流, 快递"
+              }
+            },
+            {
+              "id": "order",
+              "type": "tool",
+              "x": 480,
+              "y": 12,
+              "name": "查询订单",
+              "config": {
+                "tool": "order",
+                "argument": "{{question}}"
+              }
+            },
+            {
+              "id": "docs",
+              "type": "knowledge",
+              "x": 480,
+              "y": 220,
+              "name": "检索服务知识",
+              "config": {
+                "collection": "support",
+                "query": "{{question}}"
+              }
+            },
+            {
+              "id": "model",
+              "type": "llm",
+              "x": 730,
+              "y": 116,
+              "name": "生成答复",
+              "config": {
+                "instruction": "根据参考资料直接回答用户。",
+                "template": "问题：{{question}}\n参考资料：{{text}}",
+                "format": "plain"
+              }
+            },
+            {
+              "id": "end",
+              "type": "end",
+              "x": 966,
+              "y": 116,
+              "name": "返回结果",
+              "config": {
+                "template": "{{text}}"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "id": "e1",
+              "from": "start",
+              "port": "next",
+              "to": "route"
+            },
+            {
+              "id": "e2",
+              "from": "route",
+              "port": "yes",
+              "to": "order"
+            },
+            {
+              "id": "e3",
+              "from": "route",
+              "port": "no",
+              "to": "docs"
+            },
+            {
+              "id": "e4",
+              "from": "order",
+              "port": "next",
+              "to": "model"
+            },
+            {
+              "id": "e5",
+              "from": "docs",
+              "port": "next",
+              "to": "model"
+            },
+            {
+              "id": "e6",
+              "from": "model",
+              "port": "next",
+              "to": "end"
+            },
+            {
+              "id": "cycle",
+              "from": "model",
+              "port": "next",
+              "to": "route"
+            }
+          ]
+        },
+        "input": "测试"
+      },
+      "serverExpected": {
+        "http": 422,
+        "error": "GRAPH_INVALID"
+      },
+      "browserBaseline": {
+        "status": "failed",
+        "message": "这条连线会形成循环。请连接到后续节点。",
+        "states": {},
+        "doneOrder": [],
+        "takenEdges": [],
+        "modelAdapterCalls": 0,
+        "approvalPrompts": 0
+      }
+    },
+    {
+      "id": "duplicate-edge",
+      "request": {
+        "graph": {
+          "version": 1,
+          "name": "模板独立运行",
+          "nodes": [
+            {
+              "id": "s",
+              "type": "start",
+              "x": 0,
+              "y": 0,
+              "name": "s",
+              "config": {
+                "sample": "请查一下订单 A1024 的物流进度。"
+              }
+            },
+            {
+              "id": "p",
+              "type": "prompt",
+              "x": 200,
+              "y": 65,
+              "name": "p",
+              "config": {
+                "template": "已收到：{{question}}"
+              }
+            },
+            {
+              "id": "z",
+              "type": "end",
+              "x": 400,
+              "y": 0,
+              "name": "z",
+              "config": {
+                "template": "{{text}}"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "id": "e1",
+              "from": "s",
+              "port": "next",
+              "to": "p"
+            },
+            {
+              "id": "e2",
+              "from": "p",
+              "port": "next",
+              "to": "z"
+            },
+            {
+              "id": "duplicate",
+              "from": "s",
+              "port": "next",
+              "to": "p"
+            }
+          ]
+        },
+        "input": "测试"
+      },
+      "serverExpected": {
+        "http": 422,
+        "error": "GRAPH_INVALID"
+      },
+      "browserBaseline": {
+        "status": "failed",
+        "message": "这两个端口已经连接。",
+        "states": {},
+        "doneOrder": [],
+        "takenEdges": [],
+        "modelAdapterCalls": 0,
+        "approvalPrompts": 0
+      }
+    },
+    {
+      "id": "model-dead-before-dispatch",
+      "request": {
+        "graph": {
+          "version": 1,
+          "name": "模型死路",
+          "nodes": [
+            {
+              "id": "s",
+              "type": "start",
+              "x": 0,
+              "y": 0,
+              "name": "s",
+              "config": {
+                "sample": "请查一下订单 A1024 的物流进度。"
+              }
+            },
+            {
+              "id": "model",
+              "type": "llm",
+              "x": 200,
+              "y": 65,
+              "name": "model",
+              "config": {
+                "instruction": "根据参考资料直接回答用户。",
+                "template": "问题：{{question}}\n参考资料：{{text}}",
+                "format": "plain"
+              }
+            },
+            {
+              "id": "z",
+              "type": "end",
+              "x": 400,
+              "y": 0,
+              "name": "z",
+              "config": {
+                "template": "{{text}}"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "id": "e1",
+              "from": "s",
+              "port": "next",
+              "to": "model"
+            }
+          ]
+        },
+        "input": "测试"
+      },
+      "stubReply": "这个替身只用于记录旧引擎行为",
+      "serverExpected": {
+        "status": "failed",
+        "error": "NODE_DEAD_END",
+        "providerPosts": 0
+      },
+      "browserBaseline": {
+        "status": "failed",
+        "message": "输出端口尚未连接，请接到下游节点。",
+        "states": {
+          "s": "done",
+          "z": "skipped",
+          "model": "failed"
+        },
+        "doneOrder": [
+          "s"
+        ],
+        "takenEdges": [
+          "e1"
+        ],
+        "modelAdapterCalls": 1,
+        "approvalPrompts": 0
+      }
+    },
+    {
+      "id": "invalid-provider-json",
+      "request": {
+        "graph": {
+          "version": 1,
+          "name": "JSON 模型",
+          "nodes": [
+            {
+              "id": "s",
+              "type": "start",
+              "x": 0,
+              "y": 0,
+              "name": "s",
+              "config": {
+                "sample": "请查一下订单 A1024 的物流进度。"
+              }
+            },
+            {
+              "id": "model",
+              "type": "llm",
+              "x": 200,
+              "y": 65,
+              "name": "model",
+              "config": {
+                "instruction": "根据参考资料直接回答用户。",
+                "template": "问题：{{question}}\n参考资料：{{text}}",
+                "format": "json"
+              }
+            },
+            {
+              "id": "z",
+              "type": "end",
+              "x": 400,
+              "y": 0,
+              "name": "z",
+              "config": {
+                "template": "{{text}}"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "id": "e1",
+              "from": "s",
+              "port": "next",
+              "to": "model"
+            },
+            {
+              "id": "e2",
+              "from": "model",
+              "port": "next",
+              "to": "z"
+            }
+          ]
+        },
+        "input": "测试"
+      },
+      "stubReply": "not json",
+      "serverExpected": {
+        "status": "failed",
+        "error": "MODEL_FORMAT_INVALID",
+        "providerPosts": 1
+      },
+      "browserBaseline": {
+        "status": "succeeded",
+        "outputs": [
+          {
+            "id": "z",
+            "name": "z",
+            "text": "not json"
+          }
+        ],
+        "states": {
+          "s": "done",
+          "model": "done",
+          "z": "done"
+        },
+        "doneOrder": [
+          "s",
+          "model",
+          "z"
+        ],
+        "takenEdges": [
+          "e1",
+          "e2"
+        ],
+        "modelAdapterCalls": 1,
+        "approvalPrompts": 0
+      }
+    },
+    {
+      "id": "normalize-defaults",
+      "request": {
+        "graph": {
+          "version": 1,
+          "name": " ",
+          "nodes": [
+            {
+              "id": "s",
+              "type": "start",
+              "x": 0,
+              "y": 0,
+              "name": " ",
+              "config": null,
+              "extra": "strip"
+            },
+            {
+              "id": "p",
+              "type": "prompt",
+              "x": 200,
+              "y": 65,
+              "name": "p",
+              "config": {
+                "template": "已收到：{{question}}",
+                "unused": "strip"
+              }
+            },
+            {
+              "id": "z",
+              "type": "end",
+              "x": 400,
+              "y": 0,
+              "name": "z",
+              "config": {
+                "template": "{{text}}"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "id": "e1",
+              "from": "s",
+              "port": "next",
+              "to": "p",
+              "extra": true
+            },
+            {
+              "id": "e2",
+              "from": "p",
+              "port": "next",
+              "to": "z"
+            }
+          ]
+        },
+        "input": " x "
+      },
+      "captureGraph": true,
+      "browserBaseline": {
+        "normalizedGraph": {
+          "version": 1,
+          "name": "未命名工作流",
+          "nodes": [
+            {
+              "id": "s",
+              "type": "start",
+              "x": 0,
+              "y": 0,
+              "name": "开始",
+              "config": {
+                "sample": "请查一下订单 A1024 的物流进度。"
+              }
+            },
+            {
+              "id": "p",
+              "type": "prompt",
+              "x": 200,
+              "y": 65,
+              "name": "p",
+              "config": {
+                "template": "已收到：{{question}}"
+              }
+            },
+            {
+              "id": "z",
+              "type": "end",
+              "x": 400,
+              "y": 0,
+              "name": "z",
+              "config": {
+                "template": "{{text}}"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "id": "e1",
+              "from": "s",
+              "port": "next",
+              "to": "p"
+            },
+            {
+              "id": "e2",
+              "from": "p",
+              "port": "next",
+              "to": "z"
+            }
+          ]
+        },
+        "status": "succeeded",
+        "outputs": [
+          {
+            "id": "z",
+            "name": "z",
+            "text": "已收到： x "
+          }
+        ],
+        "states": {
+          "s": "done",
+          "p": "done",
+          "z": "done"
+        },
+        "doneOrder": [
+          "s",
+          "p",
+          "z"
+        ],
+        "takenEdges": [
+          "e1",
+          "e2"
+        ],
+        "modelAdapterCalls": 0,
+        "approvalPrompts": 0
+      }
+    },
+    {
+      "id": "null-known-field",
+      "request": {
+        "graph": {
+          "version": 1,
+          "name": "模板独立运行",
+          "nodes": [
+            {
+              "id": "s",
+              "type": "start",
+              "x": 0,
+              "y": 0,
+              "name": "s",
+              "config": {
+                "sample": "请查一下订单 A1024 的物流进度。"
+              }
+            },
+            {
+              "id": "p",
+              "type": "prompt",
+              "x": 200,
+              "y": 65,
+              "name": "p",
+              "config": {
+                "template": null
+              }
+            },
+            {
+              "id": "z",
+              "type": "end",
+              "x": 400,
+              "y": 0,
+              "name": "z",
+              "config": {
+                "template": "{{text}}"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "id": "e1",
+              "from": "s",
+              "port": "next",
+              "to": "p"
+            },
+            {
+              "id": "e2",
+              "from": "p",
+              "port": "next",
+              "to": "z"
+            }
+          ]
+        },
+        "input": "测试"
+      },
+      "serverExpected": {
+        "http": 422,
+        "error": "GRAPH_INVALID"
+      },
+      "browserBaseline": {
+        "status": "failed",
+        "message": "「提示词模板」的「模板内容」配置无效。",
+        "states": {},
+        "doneOrder": [],
+        "takenEdges": [],
+        "modelAdapterCalls": 0,
+        "approvalPrompts": 0
+      }
+    },
+    {
+      "id": "live-model-gate",
+      "request": {
+        "graph": {
+          "version": 1,
+          "name": "真实模型最小验收",
+          "nodes": [
+            {
+              "id": "s",
+              "type": "start",
+              "x": 0,
+              "y": 0,
+              "name": "s",
+              "config": {
+                "sample": "请查一下订单 A1024 的物流进度。"
+              }
+            },
+            {
+              "id": "model",
+              "type": "llm",
+              "x": 200,
+              "y": 65,
+              "name": "model",
+              "config": {
+                "instruction": "返回 JSON 对象。将用户的标记原样接在「确认-」后，写入 answer 字段。",
+                "template": "{{question}}",
+                "format": "json"
+              }
+            },
+            {
+              "id": "z",
+              "type": "end",
+              "x": 400,
+              "y": 0,
+              "name": "z",
+              "config": {
+                "template": "{{text}}"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "id": "e1",
+              "from": "s",
+              "port": "next",
+              "to": "model"
+            },
+            {
+              "id": "e2",
+              "from": "model",
+              "port": "next",
+              "to": "z"
+            }
+          ]
+        },
+        "input": "MUI-LIVE-REPLACE-AT-RUN"
+      },
+      "mode": "live-opt-in",
+      "serverExpected": {
+        "status": "succeeded",
+        "providerPosts": 1,
+        "answer": "确认-<本次随机标记>"
+      }
+    }
+  ]
+}

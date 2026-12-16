@@ -1,0 +1,5 @@
+[
+  {"passed":85,"failed":5,"unknown":10,"minPassBps":9500,"minCoverageBps":9000,"expected":"blocked"},
+  {"passed":85,"failed":5,"unknown":10,"minPassBps":9400,"minCoverageBps":9000,"expected":"pass"},
+  {"passed":0,"failed":0,"unknown":10,"minPassBps":0,"minCoverageBps":0,"expected":"blocked"}
+]

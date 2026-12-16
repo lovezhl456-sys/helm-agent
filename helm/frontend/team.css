@@ -1,0 +1,56 @@
+.tm-actions,.tm-policy,.tm-filters,#team-tabs,.tm-title{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#team-tabs{margin:10px 0 18px;gap:4px}
+#team-tabs button{border:0;border-radius:7px;padding:9px 16px;background:transparent;color:var(--sub);font:inherit;font-weight:600}
+#team-tabs [aria-current]{background:var(--accent-tint);color:var(--accent)}
+.tm-login{padding:26px;max-width:700px;line-height:1.7}
+.tm-login h2{margin-top:0}
+.tm-policy,.tm-filters,.tm-row,.tm-audit{padding:16px 20px;border-bottom:1px solid var(--hair);font-size:14px;overflow-wrap:anywhere}
+.tm-policy,.tm-filters{background:var(--base)}
+.tm-filters{align-items:flex-end}
+.tm-filters label,.tm-name{flex:1}
+.tm-row,.tm-audit{display:grid;grid-template-columns:minmax(165px,1fr) minmax(190px,1.2fr) minmax(170px,1fr) auto;align-items:center;gap:22px;line-height:1.55}
+.tm-row:hover,.tm-audit:hover{background:var(--base)}
+.tm-row small,.tm-audit small,.tm-line small{display:block;margin-top:4px;color:var(--sub);font-size:12px}
+.tm-row:last-child,.tm-audit:last-child{border-bottom:0}
+.tm-audit{grid-template-columns:160px 1.3fr 2fr 1.3fr 70px}
+.tm-audit span{font-size:13px}
+.tm-line{padding:13px 0;overflow-wrap:anywhere}
+.tm-row strong{font-size:15px}
+.tm-muted{color:var(--sub)}
+#member-modal{width:min(810px,88vw)}
+#key-modal,#task-modal{width:min(550px,80vw)}
+.tm-modal-body{display:grid;gap:16px;padding:8px 3px 14px;max-height:65vh;overflow:auto;overscroll-behavior:contain}
+#actions{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tm-modal-body legend{font-weight:600}
+.tm-modal-body fieldset{border:1px solid var(--hair);border-radius:9px;padding:14px}
+.tm-modal-body p,.tm-modal-body label,.tm-policy label,.tm-login label,.tm-filters label,#key-modal label{margin:0;font-size:14px}
+.tm-modal-body :is(input,textarea,select):not([type=checkbox]),.tm-login input[type=password],#key-modal input{display:block;width:100%;margin-top:5px}
+.tm-modal-body input[type=checkbox],.tm-policy input[type=checkbox]{display:inline-block;vertical-align:middle;width:16px;height:16px;min-height:0;accent-color:var(--accent);margin:0 8px 0 0}
+#scopes{margin-top:10px;display:grid;grid-template-columns:130px minmax(0,1fr) auto;align-items:center;gap:6px}
+#scopes input:not([type=checkbox]){font-size:13px;margin:0}
+#grant-preview,#message{border-radius:8px;background:var(--accent-tint);color:var(--ink);padding:12px 16px;line-height:1.6;overflow-wrap:anywhere}
+#member-error:empty,#handover-error:empty{display:none}
+#more{margin:16px}
+#team-home :is(#members,#tasks,#history){
+  display:flex;flex-direction:column;max-height:max(320px,calc(100dvh - 268px));
+}
+#member-list,#task-list,#audit-list{
+  overflow:auto;min-height:0;scroll-padding-block:10px;scrollbar-gutter:stable;
+}
+#team-home .tm-row:focus-within{background:var(--accent-tint)}
+#team-home :is(.surface-bar,.tm-policy,.tm-filters,#more){flex:none}
+#team-home #more{margin:5px;align-self:center}
+#profile-info small{display:block;color:var(--muted);overflow-wrap:anywhere}
+#profile-info p{margin-bottom:0}
+#scope-modal{width:min(630px,76vw)}
+#scope-query{flex:1;min-width:160px}
+#scope-chosen{margin:10px 0;justify-content:space-between;font-size:14px;color:var(--sub)}
+#scope-options{display:flex;flex-direction:column;height:min(365px,43vh);gap:4px;border-block:1px solid var(--hair);padding:5px 0}
+#scope-pager{justify-content:center;padding-block:10px;font-size:14px}
+.tm-choice{display:flex;align-items:center;gap:6px;border-radius:7px;padding:10px;cursor:pointer;overflow-wrap:anywhere}
+.tm-choice:hover,.tm-choice:focus-within,.tm-choice:has(input:checked){background:var(--accent-tint)}
+.tm-choice small{display:block;font-size:13px;line-height:1.6;color:var(--sub)}
+
+.tm-differences{display:grid;grid-template-columns:6em repeat(2,minmax(0,1fr));background:var(--hair);padding:1px;gap:1px;border-radius:8px;margin:8px 0;overflow:hidden}
+.tm-differences>*{padding:9px 10px;background:var(--surface);font-size:13px;line-height:1.55;color:var(--ink);overflow-wrap:anywhere}
+.tm-differences>:nth-child(-n+3){background:var(--accent-tint)}

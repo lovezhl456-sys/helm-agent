@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>HTTP 接口 · Helm</title><link rel="icon" href="data:,">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("model-ui-theme")||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light")}catch{}</script>
+<link rel="stylesheet" href="./styles.css?v=95f4bce4f1"><link rel="stylesheet" href="./workspace.css?v=03e853d52c"><link rel="stylesheet" href="./authoring.css"><link rel="stylesheet" href="./apis.css?v=97432addf1"><link rel="stylesheet" href="./asset-debug-dialog.css?v=4c16901599">
+<script defer src="./catalog.js"></script><script defer src="./backend-client.js?v=2881feb0a5"></script><script defer src="./workspace.js?v=1155b436e0"></script>
+<script defer src="./dialog-focus.js?v=f4abbffca2"></script><script defer src="./asset-debug-dialog.js?v=94f65f9f8a"></script><link rel="stylesheet" href="./resource-impact.css?v=bb3b4a17b3"><script defer src="./resource-impact.js?v=c4a318b1ad"></script><script defer src="./resource-permissions.js?v=8904ab9401"></script>
+<script defer src="./apis.js?v=a33f42b50f"></script><link rel="stylesheet" href="./helm-nav.css?v=235d202071"><script defer src="./helm-nav.js?v=73dcc1b87f"></script>
+</head>
+<body class="workspace"><a class="skip" href="#content">跳到主要内容</a>
+<header class="ws-header"><a class="ws-brand" href="./workflows.html"><span class="brand-logo" data-glyph="flow"></span><strong>Helm</strong></a>
+<nav aria-label="工作区导航"><a href="./agents.html">Agent</a><a href="./quality.html">质量工作台</a><a href="./workflows.html">工作流管理</a><a href="./logs.html">执行日志</a><a href="./mcp.html">MCP 工具</a><a href="./functions.html">函数管理</a><a href="./knowledge.html">知识库</a><a href="./apis.html" aria-current="page">API 管理</a></nav>
+<button type="button" class="ws-icon theme-button" aria-label="切换主题"></button></header>
+<main class="ws-main" id="content"><div class="page-title"><div><h1>API 接口</h1><p>定义并调试 HTTP 请求，在工作流的 API 节点中复用。</p></div><button class="ws-primary" id="api-new" disabled>新建接口</button></div>
+<div class="api-layout"><aside class="panel-surface"><div class="surface-bar"><h2>接口库</h2><span id="api-count" class="ws-muted"></span></div><div class="api-search"><input id="api-search" type="search" aria-label="查找接口" placeholder="查找名称或地址"></div><div id="api-list"></div></aside>
+<section class="panel-surface"><div class="surface-bar asset-editor-bar"><h2 id="api-heading">新建接口</h2><div class="asset-editor-actions"><span id="api-version" class="ws-muted"></span><button id="open-api-debug" class="ws-secondary" type="button" aria-haspopup="dialog" aria-controls="api-debug-dialog" disabled>调试接口</button></div></div>
+<div id="api-detached" role="status" hidden>正在编辑的接口不在筛选结果中。<button type="button" id="api-show-all" class="ws-link">清空筛选</button></div>
+<form class="author-form" id="api-form"><fieldset id="api-fields" disabled>
+<label>接口名称<input required id="api-name" maxlength="120" placeholder="如：退款订单查询"></label>
+<div class="api-destination"><label>方法<select id="api-method"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>HEAD</option></select></label><label>请求地址<input required id="api-url" type="text" inputmode="url" placeholder="https://example.com/orders/{id}"></label></div>
+<div class="api-pair"><label>超时（毫秒）<input id="api-timeout" type="number" min="100" max="30000" value="8000" required></label><label>鉴权<select id="api-auth"><option value="none">无需鉴权</option><option value="bearer">Bearer Token</option><option value="apiKey">API Key 请求头</option></select></label></div>
+<label id="api-header-wrap" hidden>凭据请求头<input id="api-auth-header" value="X-API-Key"></label><label id="api-secret-wrap" hidden>服务端凭据<input id="api-secret" type="password" autocomplete="new-password"></label>
+<div class="author-section"><h3>请求入参</h3><button class="ws-link" type="button" id="api-add-in">＋ 添加入参</button></div><div id="api-inputs"></div>
+<div class="author-section"><h3>响应出参</h3><button class="ws-link" type="button" id="api-add-out">＋ 添加出参</button></div>
+<p class="ws-muted">在下游使用 <code>apiResult.字段名</code> 读取。响应路径可以保留接口原名。</p>
+<div id="api-outputs"></div>
+<div class="author-actions"><button class="ws-primary" id="api-save">保存接口</button><button type="button" class="ws-link" id="api-archive" hidden>归档接口</button><p class="api-status" id="api-status" role="status"></p></div>
+</fieldset></form>
+</section></div></main>
+<dialog class="ws-dialog asset-debug-dialog" id="api-debug-dialog" aria-labelledby="api-debug-heading">
+<header class="dialog-heading"><div><h2 id="api-debug-heading">调试接口</h2><p id="api-debug-context" class="ws-muted"></p></div><p id="api-call-risk" class="ws-muted"></p><button class="ws-secondary" type="button" data-return-editor>返回编辑</button></header>
+<div class="asset-debug-body"><label>样例参数（JSON 对象）<textarea id="api-example" rows="4" spellcheck="false">{}</textarea></label>
+<p class="ws-muted" id="api-debug-hint">保存接口后，可向目标服务发送真实请求。</p>
+<button type="button" class="ws-primary" id="api-send" disabled>发送调试请求</button><p role="status" id="api-debug-status"></p>
+<section id="api-mapped" aria-labelledby="api-mapped-heading" hidden><h3 id="api-mapped-heading">输出映射</h3><dl id="api-mapped-fields"></dl></section>
+<div id="api-response-fields" hidden><label>从响应添加出参<select id="api-response-path"></select></label><button class="ws-link" id="api-pick" type="button">添加所选字段</button></div>
+<details id="api-raw" hidden><summary>完整调试回执</summary><pre id="api-receipt"></pre></details></div></dialog>
+<div class="ws-toast" id="ws-toast" role="status"></div></body></html>

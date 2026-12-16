@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>大模型工作流画布 · Helm</title>
+  <link rel="icon" href="data:,">
+  <script>
+    if(/^https?:$/.test(location.protocol) && !["workflow","run","draft"].some(k=>new URLSearchParams(location.search).has(k))){
+      document.documentElement.dataset.openingWorkspace="true";
+      let oldRun;try{oldRun=sessionStorage.getItem("model-ui.backend.view.v1");}catch{}
+      location.replace(oldRun?"./?run="+encodeURIComponent(oldRun):"./workflows.html");
+    }
+    try { document.documentElement.dataset.theme = localStorage.getItem("model-ui-theme") || (matchMedia("(prefers-color-scheme:dark)").matches ? "dark" : "light"); } catch {}
+  </script>
+  <link rel="stylesheet" href="./styles.css?v=95f4bce4f1">
+  <link rel="stylesheet" href="./scenarios.css">
+  <link rel="stylesheet" href="./canvas.css?v=010-2">
+  <link rel="stylesheet" href="./canvas-controls.css?v=491189c030">
+  <script defer src="./catalog.js?v=010"></script>
+  <script defer src="./edge-routes.js?v=review-16"></script><script defer src="./workflow.js?v=2b4fe43951"></script>
+  <script defer src="./execution-path.js"></script><script defer src="./wire-renderers.js"></script><script defer src="./wire-effects.js"></script><script defer src="./wire-edit.js"></script>
+  <script defer src="./canvas-instruments.js"></script><script defer src="./canvas-controls.js?v=e7303e0136"></script>
+  <script defer src="./canvas-instances.js"></script><script defer src="./canvas.js?v=1bd541f630"></script>
+  <script defer src="./run-debugger.js?v=858e193014"></script>
+  <script defer src="./backend-client.js?v=2881feb0a5"></script>
+<link rel="stylesheet" href="./model-evidence.css?v=4495b4e02e"><script defer src="./model-evidence.js?v=node-recovery-2"></script>
+  <script defer src="./workspace-api.js?v=a64ae9e7f9"></script>
+  <script defer src="./managed-editor.js?v=ac7a97b019"></script>
+  <link rel="stylesheet" href="./authoring.css">
+  <script defer src="./authoring.js"></script>
+  <link rel="stylesheet" href="./template-check.css?v=010"><script defer src="./template-check.js?v=010"></script><script defer src="./scenario-picker.js?v=010"></script>
+  <link rel="stylesheet" href="./node-assets.css?v=013"><script defer src="./node-assets.js?v=013"></script>
+  <link rel="stylesheet" href="./helm-nav.css?v=235d202071"><script defer src="./helm-nav.js?v=73dcc1b87f"></script>
+<script defer src="./dialog-focus.js?v=f4abbffca2"></script>
+<script defer src="./app.js?v=093e77a4a9"></script>
+<link rel="stylesheet" href="./agent-resource.css?v=63f56c2177"></head>
+<body>
+  <a class="skip" href="#stage">跳到工作流画布</a>
+  <header class="app-bar">
+    <a class="brand work-nav" href="./workflows.html" aria-label="返回工作流管理"><span class="brand-logo" data-icon="flow"></span><strong>Helm</strong></a>
+    <a class="app-name work-nav" href="./workflows.html">工作流管理</a>
+    <div class="top-actions">
+      <span class="save-state" id="save-state" role="status"></span>
+      <button type="button" class="square" id="save-definition" aria-label="保存工作流" title="保存工作流" hidden><span data-icon="check"></span></button>
+      <a class="square work-nav editor-logs" id="editor-logs" href="./logs.html" aria-label="执行日志" title="执行日志"><span data-icon="history"></span></a>
+      <span class="top-divider"></span>
+      <button type="button" class="square" id="theme"></button>
+      <button type="button" class="run-primary" id="open-run"><span data-icon="play"></span>试运行</button>
+    </div>
+  </header>
+
+  <div id="workspace-notice" class="workspace-notice" role="status" hidden><span id="workspace-message"></span><button id="reload-definition" type="button" hidden>载入最新版本</button><button id="copy-definition" type="button" hidden>保存副本</button><a href="./workflows.html">工作流管理</a></div>
+  <main id="studio">
+    <aside class="library" id="library" aria-labelledby="lib-title">
+      <div class="side-top"><h2 id="lib-title">节点库</h2><span id="node-type-count" class="number"></span>
+        <button type="button" class="palette-fold" id="collapse-library" aria-label="收起节点库" aria-controls="library" aria-expanded="true" title="收起节点库"><span data-icon="inspect"></span>收起</button>
+        <button type="button" class="square close-library" aria-label="关闭节点库"><span data-icon="close"></span></button>
+      </div>
+      <div class="library-search"><span data-icon="search"></span><input id="node-search" type="search" aria-label="搜索节点" placeholder="搜索节点" autocomplete="off"></div>
+      <div class="node-list" id="node-list"></div>
+      <div class="lib-footer"><p>拖到空白处建点，拖到连线上插入步骤</p><div class="file-actions">
+        <button type="button" id="import"><span data-icon="upload"></span>导入 JSON</button>
+        <button type="button" id="export"><span data-icon="download"></span>导出 JSON</button>
+      </div></div>
+      <input type="file" id="import-file" accept=".json,application/json" hidden>
+    </aside>
+    <button class="library-shade" type="button" aria-label="收起节点库" hidden></button>
+
+    <section class="board" aria-label="流程编辑器">
+      <div class="document-bar">
+        <button type="button" class="outline palette-unfold" id="expand-library" aria-label="展开节点库" aria-controls="library" aria-expanded="false" title="展开节点库"><span data-icon="inspect"></span>节点库</button>
+        <div class="document-icon" data-icon="flow"></div>
+        <div class="document-heading"><h1><input id="flow-name" aria-label="工作流名称" title="编辑工作流名称" value="客服问题分流"></h1><span id="graph-count"></span></div>
+        <div class="document-actions">
+          <select id="locate-node" class="outline" aria-label="定位画布节点"><option value="">定位节点</option></select>
+          <a href="#inspector" class="skip" id="jump-inspector" hidden>跳到工作流面板</a>
+          <button type="button" class="outline" id="back-draft" hidden>返回草稿</button>
+          <button type="button" class="outline mobile-add" id="open-library" aria-controls="library"><span data-icon="plus"></span>节点</button>
+          <button type="button" class="outline" id="open-generate" aria-label="自然语言生成画布" title="自然语言生成画布"><span data-icon="prompt"></span><span>生成</span></button>
+          <button type="button" class="outline" id="open-templates" aria-label="示例与新建"><span data-icon="stack"></span><span class="template-label">示例与新建</span><span class="chevron" data-icon="down"></span></button>
+        </div>
+      </div>
+      <workflow-canvas id="stage" data-editor></workflow-canvas>
+    </section>
+
+    <aside id="inspector" class="inspector" aria-label="工作流面板" hidden>
+      <div class="inspector-head"><span data-icon="inspect"></span><h2 id="panel-title" tabindex="-1"></h2><button class="square" type="button" id="close-panel" aria-label="关闭面板"><span data-icon="close"></span></button></div>
+      <div id="panel-body" class="panel-body"></div>
+    </aside>
+  </main>
+  <template id="debug-template">
+    <section class="debug-view" aria-label="执行路径调试">
+      <header><strong class="debug-mode"></strong><a class="debug-request" title="打开这次请求的日志"></a></header>
+      <div class="debug-playback">
+        <div class="debug-actions"><button type="button" id="replay-play" class="primary">播放回放</button>
+          <button type="button" id="replay-prev" class="outline">上一步</button><button type="button" id="replay-next" class="outline">下一步</button></div>
+        <div class="debug-options"><button type="button" id="replay-reset">从头</button><button type="button" id="replay-overview">完整路径</button>
+          <label>速度 <select id="replay-speed"><option value="2600">慢速</option><option value="1500" selected>常速</option><option value="650">快速</option></select></label>
+          <label><input id="replay-follow" type="checkbox">跟随节点</label></div>
+      </div>
+      <output id="replay-position" aria-live="polite"></output>
+      <p class="debug-message" hidden></p>
+      <div class="debug-record"></div>
+    </section>
+  </template>
+  <dialog id="generate-dialog" class="author-dialog" aria-labelledby="generate-title"><div class="dialog-inner">
+    <div class="dialog-title"><h2 id="generate-title">自然语言生成画布</h2><button id="generate-close" class="square" type="button" aria-label="关闭生成窗口"><span data-icon="close"></span></button></div>
+    <form id="generate-form"><label>流程需求<textarea id="generate-prompt" required rows="4" maxlength="8000" placeholder="例如：接收客户问题，判断是否涉及退款。退款交给人工审核，其他问题由大模型回答，最后返回处理结果。"></textarea></label>
+    <label>生成模型<select id="generate-model"></select></label><details id="generate-tools"><summary>允许生成的节点使用 MCP 工具</summary><div id="generate-choices"></div></details>
+    <button class="primary" id="generate-submit" type="submit">生成预览</button></form>
+    <p id="generate-status" role="status"></p>
+    <section id="generate-result" hidden><h3 id="generated-name"></h3><div id="preview-host"></div><p id="generated-count"></p><button type="button" class="primary" id="generate-apply">应用到当前画布</button><small>应用后可用画布的撤销恢复。</small></section>
+  </div></dialog>
+  <dialog id="edge-break-dialog" class="author-dialog" aria-labelledby="edge-break-title"><div class="dialog-inner">
+    <div class="dialog-title"><h2 id="edge-break-title">连线断点</h2><button type="button" class="square" data-close aria-label="关闭断点设置">×</button></div>
+    <p class="break-route"></p><form>
+      <label>暂停时机 <select name="mode"><option value="always">每次经过</option><option value="condition">满足条件时</option></select></label>
+      <fieldset aria-label="断点匹配条件"><label>字段 <input aria-label="字段路径" name="field" placeholder="vars.amount" autocomplete="off"></label>
+      <label><select aria-label="比较方式" name="op"><option value="gte">≥</option><option value="gt">＞</option><option value="lte">≤</option><option value="lt">＜</option><option value="eq">＝</option><option value="ne">≠</option><option value="exists">字段存在</option></select></label>
+      <label><input aria-label="比较值" name="value" placeholder="比较值" autocomplete="off"></label></fieldset>
+      <div class="break-error" role="alert"></div><div class="break-actions"><button type="submit" class="primary">保存断点</button><button type="button" class="danger" data-remove>移除断点</button></div>
+    </form></div></dialog>
+  <dialog id="templates" aria-labelledby="templates-title"><div class="dialog-inner">
+    <div class="dialog-title"><h2 id="templates-title">示例与新建</h2><button type="button" class="square" id="close-templates" aria-label="关闭示例选择"><span data-icon="close"></span></button></div>
+    <div class="scene-layout">
+      <nav id="template-list" aria-label="场景列表"></nav>
+      <label class="scene-mobile-picker">选择场景<select id="scene-select"></select></label>
+      <section id="scene-preview" class="scene-preview" aria-label="场景说明"></section>
+    </div>
+    <p id="scene-error" class="scene-error" role="alert"></p>
+    <footer class="scene-footer"><small>载入当前画布后可撤销。</small><div><button type="button" id="load-scene" class="outline">载入当前画布</button><button type="button" id="create-scene" class="primary">新建独立画布</button></div></footer>
+  </div></dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

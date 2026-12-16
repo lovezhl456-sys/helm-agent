@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
+<title>运营工作台 · Helm</title><link rel="icon" href="data:,">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("model-ui-theme")||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light")}catch{}</script>
+<link rel="stylesheet" href="./styles.css?v=95f4bce4f1"><link rel="stylesheet" href="./workspace.css?v=03e853d52c">
+<link rel="stylesheet" href="./helm-nav.css?v=235d202071"><link rel="stylesheet" href="./overview.css?v=cbd4779842">
+<script defer src="./catalog.js"></script><script defer src="./backend-client.js?v=2881feb0a5"></script>
+<script defer src="./workspace-api.js?v=a64ae9e7f9"></script><script defer src="./workspace.js?v=1155b436e0"></script>
+<script defer src="./helm-nav.js?v=73dcc1b87f"></script>
+<script defer src="./directory-availability.js?v=1"></script><script defer src="./overview.js?v=b558857b8c"></script>
+</head><body class="workspace overview"><a class="skip" href="#content">跳到主要内容</a>
+<header class="ws-header"><a class="ws-brand" href="./overview.html"><span class="brand-logo" data-glyph="flow"></span><strong>Helm</strong></a>
+<nav aria-label="工作区导航"><a href="./overview.html" aria-current="page">工作台</a><a href="./agents.html">Agent</a><a href="./workflows.html">工作流管理</a><a href="./logs.html">执行日志</a><a href="./quality.html">质量工作台</a></nav>
+<button class="ws-icon theme-button" type="button" aria-label="切换主题"></button></header>
+<main id="content" class="ws-main">
+  <section id="entry-state" role="status" class="panel-surface"><div class="surface-bar">正在连接工作台…</div></section>
+  <section id="legacy" aria-labelledby="legacy-title" hidden>
+    <div class="page-title"><div><h1 id="legacy-title">工作台</h1><p>从常用入口继续工作</p></div>
+      <button type="button" id="legacy-check" class="ws-secondary">重新检查服务</button>
+    </div>
+    <nav class="home-shortcuts" aria-label="常用入口">
+      <a class="panel-surface" href="./agents.html"><span data-glyph="llm"></span><strong>Agent 管理</strong><span>配置人设、关联资源，调试会话</span></a>
+      <a class="panel-surface" href="./workflows.html"><span data-glyph="flow"></span><strong>工作流管理</strong><span>查找工作流，进入画布编排和试运行</span></a>
+      <a class="panel-surface" href="./logs.html"><span data-glyph="history"></span><strong>执行日志</strong><span>按请求查看执行路径与节点详情</span></a>
+      <a class="panel-surface" href="./quality.html"><span data-glyph="inspect"></span><strong>质量工作台</strong><span>查看巡检、修复、回归与审批记录</span></a>
+    </nav>
+    <section class="panel-surface home-assets">
+      <div class="surface-bar"><h2>资源管理</h2></div>
+      <nav aria-label="资源管理入口">
+        <a href="./knowledge.html"><span data-glyph="knowledge"></span>知识库</a>
+        <a href="./functions.html"><span data-glyph="function"></span>函数管理</a>
+        <a href="./mcp.html"><span data-glyph="tool"></span>MCP 工具</a>
+        <a href="./apis.html"><span data-glyph="api"></span>API 管理</a>
+      </nav>
+    </section>
+    <p class="ws-muted">当前服务为旧版。升级后，工作台会显示运营指标、待办、实验流量和最近编辑。</p>
+  </section>
+  <div id="directory-app" hidden>
+  <div class="page-title"><div><h1>运营工作台</h1><p id="scope-time">按本地日期统计</p></div>
+    <form id="scope" role="search" aria-label="工作台统计范围">
+      <details id="lookup"><summary class="ws-link" aria-label="检索 Agent"><span data-glyph="search"></span>查找</summary>
+        <div class="panel-surface"><label>搜索 Agent<input type="search" id="query" placeholder="名称或编号" maxlength="256"></label>
+          <small class="ws-muted" role="status" id="available"></small><div id="matches"></div><button class="ws-link" type="button" id="more" hidden>加载更多</button></div>
+      </details>
+      <label>当前范围<select name="agentId"><option value="">全部 Agent</option></select></label>
+      <label>开始日期<input name="start" type="date" required></label><label>截止日期<input name="end" type="date" required></label>
+      <button class="ws-secondary" type="button" id="today">今天</button><button id="refresh" class="ws-primary"><span data-glyph="history"></span>刷新</button>
+    </form>
+  </div>
+  <div role="status" id="notice" hidden></div>
+  <div id="board" aria-busy="true" hidden>
+    <section id="numbers" aria-label="运营指标"></section>
+    <section class="panel-surface" id="waiting-runs" tabindex="-1" aria-labelledby="waiting-title" hidden>
+      <div class="surface-bar">
+        <h2 id="waiting-title">线上待处理 <span id="waiting-count"></span></h2>
+        <span id="waiting-overdue"></span>
+        <span class="ws-muted" id="waiting-hint">认领和退回只更改处理人，不会批准请求、放行断点或执行工作流。</span>
+        <button id="waiting-reload" class="ws-link" type="button"><span data-glyph="history"></span>重新读取</button>
+      </div>
+      <div id="waiting-feedback" role="status" hidden></div>
+      <div id="waiting-list" tabindex="0" role="region" aria-label="线上待处理请求">
+        <table aria-describedby="waiting-hint">
+          <thead><tr><th scope="col">Agent</th><th scope="col">等待类型</th><th scope="col">已等待</th>
+            <th scope="col">处理人</th><th scope="col">原请求</th><th scope="col">操作</th></tr></thead>
+          <tbody id="waiting-rows"></tbody>
+        </table>
+      </div>
+    </section>
+    <div class="columns">
+      <section class="panel-surface queue" aria-label="运营待办">
+        <div class="surface-bar"><div><h2 id="task-heading">运营待办</h2><small class="ws-muted">发布、回归、巡检和异常请求，不限日期</small></div>
+          <select aria-label="运营待办排序" id="task-sort"><option value="priority">按紧急程度</option><option value="time">最新在前</option></select>
+        </div>
+        <div id="task-tabs" aria-label="按类型查看运营待办"></div>
+        <div id="tasks"></div><div class="paging" id="task-pages"></div>
+      </section>
+      <aside>
+        <section class="panel-surface"><div class="surface-bar"><div><h2>实验流量</h2><small class="ws-muted">当前生效比例与所选时段实际曝光</small></div></div>
+          <div id="traffic"></div><div class="paging" id="traffic-pages"></div></section>
+        <section class="panel-surface"><div class="surface-bar"><h2>最近编辑</h2><a class="ws-link" href="./agents.html">Agent 列表</a></div><div id="recent"></div></section>
+      </aside>
+    </div>
+  </div>
+  </div>
+</main>
+<div class="ws-toast" id="ws-toast" role="status"></div>
+</body></html>

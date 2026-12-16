@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
+<title>场景模板中心 · Helm</title><link rel="icon" href="data:,">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("model-ui-theme")||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light")}catch{}</script>
+<link rel="stylesheet" href="./styles.css?v=95f4bce4f1"><link rel="stylesheet" href="./workspace.css?v=03e853d52c">
+<link rel="stylesheet" href="./helm-nav.css?v=235d202071"><link rel="stylesheet" href="./template-check.css?v=010"><link rel="stylesheet" href="./templates.css?v=ac38cba5a8">
+<script defer src="./catalog.js?v=010"></script><script defer src="./backend-client.js?v=2881feb0a5"></script><script defer src="./workspace-api.js?v=a64ae9e7f9"></script>
+<script defer src="./workspace.js?v=1155b436e0"></script><script defer src="./helm-nav.js?v=73dcc1b87f"></script><script defer src="./template-check.js?v=010"></script><script defer src="./templates.js?v=9538adc3bc"></script>
+<script defer src="./dialog-focus.js?v=f4abbffca2"></script>
+</head><body class="workspace templates"><a class="skip" href="#content">跳到模板</a>
+<header class="ws-header"><a class="ws-brand" href="./workflows.html"><span class="brand-logo" data-glyph="flow"></span><strong>Helm</strong></a>
+<nav aria-label="工作区导航"><a href="./workflows.html">工作流管理</a></nav><button type="button" class="ws-icon theme-button" aria-label="切换主题"></button></header>
+<main class="ws-main" id="content">
+  <div class="page-title"><div><h1>场景模板中心</h1><p>在副本里验证样例，创建后得到一张独立的普通工作流画布。</p></div>
+    <div class="tc-bar"><a class="ws-link" href="./workflows.html?open=template">编辑 Agent 公共模板</a><a class="ws-secondary" href="./workflows.html?scene=blank"><span data-glyph="plus"></span>空白画布</a></div>
+  </div>
+  <div class="tc-layout">
+    <aside class="panel-surface tc-side">
+      <div class="tc-filters"><select id="tc-group" aria-label="业务场景"><option value="">全部场景</option></select>
+        <select id="tc-needs" aria-label="模板依赖"><option value="">全部依赖</option><option value="local">无需模型</option><option value="model">需要模型</option><option value="mcp">需要 MCP</option><option value="human">有人工复核</option></select>
+        <label><input type="checkbox" id="tc-ready"> 可立即运行</label><span id="tc-count" role="status"></span>
+      </div>
+      <div id="tc-notice" role="status" hidden></div>
+      <div id="tc-list" aria-label="场景列表"></div>
+    </aside>
+    <section class="panel-surface tc-main" aria-label="模板详情" tabindex="0">
+      <div class="tc-bar"><h2 id="tc-name">正在加载模板…</h2><button type="button" class="ws-secondary" id="tc-refresh">重新检查</button><a class="ws-primary" id="tc-create">创建工作流</a></div>
+      <p id="tc-description"></p><div id="tc-tags"></div>
+      <div id="tc-path" class="tc-path"></div>
+      <p id="tc-source"></p><div id="tc-deps" aria-live="polite"></div>
+      <div id="tc-tools" hidden><label>文档读取工具 <select id="tc-tool"></select></label><a class="ws-link" target="_blank" rel="noopener" href="./mcp.html">管理 MCP 工具 ↗</a><button class="ws-secondary" id="tc-missing" type="button">保存待配置的草稿</button></div>
+      <div class="tc-head tc-bar"><h3>样例验证</h3><button id="tc-partial" class="ws-secondary" type="button">仅验证安全部分</button><button id="tc-run" class="ws-primary" type="button">验证全部输入</button></div>
+      <p id="tc-expected"></p><p id="tc-status" role="status"></p><div id="tc-results"></div>
+    </section>
+  </div>
+</main>
+<dialog id="tc-select" class="tc-confirm" aria-labelledby="tc-select-title"><h2 id="tc-select-title">选择独立验证的节点</h2><p>仅验证内置计算，跳过真实调用和依赖它们的下游。结果不代表整图通过。</p>
+  <div id="tc-safe"></div><footer><button id="tc-cancel" class="tc-action" type="button">取消</button><button id="tc-perform" class="tc-action tc-yes" type="button">验证所选节点</button></footer>
+</dialog>
+<div role="status" id="ws-toast"></div></body></html>

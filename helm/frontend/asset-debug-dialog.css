@@ -1,0 +1,18 @@
+.asset-editor-bar { position:sticky; top:var(--workspace-header-height,0px); z-index:2; background:var(--surface) }
+.asset-editor-bar h2 { min-width:0; overflow-wrap:anywhere }
+.asset-editor-actions { display:flex; align-items:center; justify-content:flex-end; gap:12px; flex:none }
+.asset-debug-dialog { width:min(760px,90vw); padding:0; overflow:hidden }
+.asset-debug-dialog[open] { display:flex; flex-direction:column }
+.asset-debug-dialog .dialog-heading { margin:0; padding:15px 20px; border-bottom:1px solid var(--line) }
+.asset-debug-dialog .dialog-heading h2 { font-size:17px }
+.asset-debug-dialog .dialog-heading p { margin:4px 0 0; overflow-wrap:anywhere }
+.asset-debug-dialog .dialog-heading button { flex:none }
+.asset-debug-body { padding:18px 20px; overflow:auto; min-height:0; display:grid; gap:12px }
+.asset-debug-body label { display:grid; gap:6px; font-size:14px; font-weight:600 }
+.asset-debug-body textarea,.asset-debug-body pre { font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace }
+.asset-debug-body textarea { width:100%; padding:10px; color:var(--ink); background:var(--base); border:1px solid var(--line); border-radius:7px; resize:vertical }
+.asset-debug-body pre { margin:0; padding:12px; color:var(--ink); background:var(--base); border:1px solid var(--line); border-radius:7px; white-space:pre-wrap; overflow-wrap:anywhere; max-height:38dvh; overflow:auto }
+.asset-debug-body > button { justify-self:start }
+.asset-debug-body p { margin:0 }
+.asset-debug-body [role=status]:empty { display:none }
+.asset-debug-body [role=status][data-error=true] { color:var(--error) }

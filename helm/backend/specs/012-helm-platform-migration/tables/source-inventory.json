@@ -1,0 +1,1183 @@
+{
+  "schema_only": true,
+  "observed_on": "2026-12-12",
+  "sqlite_user_version": 8,
+  "table_count": 56,
+  "tables": {
+    "agent_graph_bases": {
+      "columns": [
+        "workflow_id",
+        "graph_json"
+      ],
+      "create": "CREATE TABLE agent_graph_bases(workflow_id TEXT PRIMARY KEY REFERENCES workflows(id), graph_json TEXT NOT NULL)",
+      "indexes": []
+    },
+    "agent_scoped_sessions": {
+      "columns": [
+        "scope_key",
+        "vars_json"
+      ],
+      "create": "CREATE TABLE agent_scoped_sessions(\n    scope_key TEXT PRIMARY KEY, vars_json TEXT NOT NULL\n)",
+      "indexes": []
+    },
+    "agent_sessions": {
+      "columns": [
+        "id",
+        "agent_id",
+        "opening",
+        "created_ms"
+      ],
+      "create": "CREATE TABLE agent_sessions(id TEXT PRIMARY KEY,agent_id TEXT NOT NULL REFERENCES agents(id),opening TEXT NOT NULL,created_ms INTEGER NOT NULL)",
+      "indexes": [
+        {
+          "name": "sessions_by_agent",
+          "definition": "CREATE INDEX sessions_by_agent ON agent_sessions(agent_id,created_ms)"
+        }
+      ]
+    },
+    "agent_turns": {
+      "columns": [
+        "id",
+        "session_id",
+        "run_id",
+        "agent_revision"
+      ],
+      "create": "CREATE TABLE agent_turns(id TEXT PRIMARY KEY,session_id TEXT NOT NULL REFERENCES agent_sessions(id),run_id TEXT NOT NULL UNIQUE REFERENCES runs(id) ON DELETE CASCADE,agent_revision INTEGER NOT NULL)",
+      "indexes": [
+        {
+          "name": "turns_by_session",
+          "definition": "CREATE INDEX turns_by_session ON agent_turns(session_id)"
+        }
+      ]
+    },
+    "agents": {
+      "columns": [
+        "id",
+        "workflow_id",
+        "config",
+        "revision",
+        "template_revision",
+        "template_graph",
+        "applied_revision",
+        "create_hash",
+        "updated_ms"
+      ],
+      "create": "CREATE TABLE agents(id TEXT PRIMARY KEY,workflow_id TEXT NOT NULL UNIQUE REFERENCES workflows(id),config TEXT NOT NULL,revision INTEGER NOT NULL,template_revision INTEGER NOT NULL,template_graph TEXT NOT NULL,applied_revision INTEGER NOT NULL,create_hash TEXT NOT NULL,updated_ms INTEGER NOT NULL)",
+      "indexes": []
+    },
+    "approvals": {
+      "columns": [
+        "id",
+        "run_id",
+        "node_id",
+        "status",
+        "prompt",
+        "created_ms",
+        "decided_ms"
+      ],
+      "create": "CREATE TABLE approvals (\n    id TEXT PRIMARY KEY NOT NULL,\n    run_id TEXT NOT NULL,\n    node_id TEXT NOT NULL,\n    status TEXT NOT NULL CHECK (status IN ('pending','approved','rejected','cancelled')),\n    prompt TEXT NOT NULL,\n    created_ms INTEGER NOT NULL,\n    decided_ms INTEGER,\n    UNIQUE (run_id,node_id),\n    FOREIGN KEY (run_id,node_id) REFERENCES run_nodes(run_id,node_id) ON DELETE CASCADE,\n    CHECK ((status='pending') = (decided_ms IS NULL))\n)",
+      "indexes": [
+        {
+          "name": "one_pending_approval",
+          "definition": "CREATE UNIQUE INDEX one_pending_approval ON approvals(run_id) WHERE status='pending'"
+        }
+      ]
+    },
+    "function_versions": {
+      "columns": [
+        "function_id",
+        "version",
+        "content",
+        "environment",
+        "published_ms"
+      ],
+      "create": "CREATE TABLE function_versions(function_id TEXT NOT NULL REFERENCES functions(id), version INTEGER NOT NULL, content TEXT NOT NULL, environment TEXT NOT NULL, published_ms INTEGER NOT NULL, PRIMARY KEY(function_id,version))",
+      "indexes": []
+    },
+    "functions": {
+      "columns": [
+        "id",
+        "name",
+        "revision",
+        "draft",
+        "latest"
+      ],
+      "create": "CREATE TABLE functions(id TEXT PRIMARY KEY, name TEXT NOT NULL, revision INTEGER NOT NULL, draft TEXT NOT NULL, latest INTEGER NOT NULL DEFAULT 0)",
+      "indexes": []
+    },
+    "http_asset_credentials": {
+      "columns": [
+        "id",
+        "origin",
+        "secret"
+      ],
+      "create": "CREATE TABLE http_asset_credentials(id TEXT PRIMARY KEY,origin TEXT NOT NULL,secret TEXT NOT NULL)",
+      "indexes": []
+    },
+    "http_asset_heads": {
+      "columns": [
+        "id",
+        "revision",
+        "archived"
+      ],
+      "create": "CREATE TABLE http_asset_heads(id TEXT PRIMARY KEY,revision INTEGER NOT NULL,archived INTEGER NOT NULL DEFAULT 0)",
+      "indexes": []
+    },
+    "http_asset_versions": {
+      "columns": [
+        "id",
+        "revision",
+        "definition",
+        "credential"
+      ],
+      "create": "CREATE TABLE http_asset_versions(id TEXT NOT NULL REFERENCES http_asset_heads(id),revision INTEGER NOT NULL,definition TEXT NOT NULL,credential TEXT REFERENCES http_asset_credentials(id),PRIMARY KEY(id,revision))",
+      "indexes": []
+    },
+    "kb_chunks": {
+      "columns": [
+        "id",
+        "library_id",
+        "kind",
+        "source",
+        "sheet",
+        "line",
+        "content",
+        "revision",
+        "active",
+        "vector",
+        "vector_model"
+      ],
+      "create": "CREATE TABLE kb_chunks(id TEXT PRIMARY KEY,library_id TEXT NOT NULL REFERENCES kb_libraries(id) ON DELETE CASCADE,kind TEXT NOT NULL,source TEXT NOT NULL,sheet TEXT NOT NULL,line INTEGER NOT NULL,content TEXT NOT NULL,revision INTEGER NOT NULL,active INTEGER NOT NULL,vector TEXT,vector_model TEXT)",
+      "indexes": [
+        {
+          "name": "kb_by_library",
+          "definition": "CREATE INDEX kb_by_library ON kb_chunks(library_id,kind,source,sheet,line)"
+        }
+      ]
+    },
+    "kb_libraries": {
+      "columns": [
+        "id",
+        "name",
+        "revision",
+        "updated"
+      ],
+      "create": "CREATE TABLE kb_libraries(id TEXT PRIMARY KEY,name TEXT NOT NULL,revision INTEGER NOT NULL,updated INTEGER NOT NULL)",
+      "indexes": []
+    },
+    "kb_library_tags": {
+      "columns": [
+        "library_id",
+        "tags"
+      ],
+      "create": "CREATE TABLE kb_library_tags(library_id TEXT PRIMARY KEY REFERENCES kb_libraries(id) ON DELETE CASCADE,tags TEXT NOT NULL)",
+      "indexes": []
+    },
+    "mcp_servers": {
+      "columns": [
+        "id",
+        "name",
+        "endpoint",
+        "bearer",
+        "tools",
+        "revision"
+      ],
+      "create": "CREATE TABLE mcp_servers (\n  id TEXT PRIMARY KEY,\n  name TEXT NOT NULL,\n  endpoint TEXT NOT NULL,\n  bearer TEXT NOT NULL,\n  tools TEXT NOT NULL CHECK(json_valid(tools)),\n  revision INTEGER NOT NULL\n)",
+      "indexes": []
+    },
+    "model_calls": {
+      "columns": [
+        "attempt_id",
+        "run_id",
+        "node_id",
+        "status",
+        "provider_label",
+        "requested_model",
+        "request_json",
+        "returned_model",
+        "completion_id",
+        "provider_request_id",
+        "finish_reason",
+        "usage_json",
+        "http_status",
+        "intent_ms",
+        "finished_ms",
+        "service_tier",
+        "response_text"
+      ],
+      "create": "CREATE TABLE model_calls (\n    attempt_id TEXT PRIMARY KEY NOT NULL,\n    run_id TEXT NOT NULL,\n    node_id TEXT NOT NULL,\n    status TEXT NOT NULL CHECK (status IN ('dispatching','succeeded','failed','unknown')),\n    provider_label TEXT NOT NULL,\n    requested_model TEXT NOT NULL,\n    request_json TEXT NOT NULL CHECK (json_valid(request_json)),\n    returned_model TEXT,\n    completion_id TEXT,\n    provider_request_id TEXT,\n    finish_reason TEXT,\n    usage_json TEXT CHECK (usage_json IS NULL OR json_valid(usage_json)),\n    http_status INTEGER,\n    intent_ms INTEGER NOT NULL,\n    finished_ms INTEGER, service_tier TEXT, response_text TEXT,\n    UNIQUE (run_id,node_id),\n    FOREIGN KEY (run_id,node_id) REFERENCES run_nodes(run_id,node_id) ON DELETE CASCADE\n)",
+      "indexes": []
+    },
+    "quality_approvals": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_approvals (\n    id TEXT PRIMARY KEY,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK (revision > 0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "ix_quality_approval_agent",
+          "definition": "CREATE INDEX ix_quality_approval_agent ON quality_approvals(agent_id,created_ms)"
+        },
+        {
+          "name": "uq_quality_approval_pending",
+          "definition": "CREATE UNIQUE INDEX uq_quality_approval_pending ON quality_approvals(parent_id) WHERE state IN ('pending','approved')"
+        }
+      ]
+    },
+    "quality_assignments": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_assignments (\n    id TEXT PRIMARY KEY,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK (revision > 0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "uq_quality_assignment",
+          "definition": "CREATE UNIQUE INDEX uq_quality_assignment ON quality_assignments(parent_id,json_extract(doc,'$.sessionKey'))"
+        }
+      ]
+    },
+    "quality_batches": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_batches (\n    id TEXT PRIMARY KEY NOT NULL,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK(revision>0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "quality_batches_auto",
+          "definition": "CREATE UNIQUE INDEX quality_batches_auto ON quality_batches(parent_id,agent_id,coalesce(json_extract(doc,'$.impactId'),'')) WHERE json_extract(doc,'$.automatic')=1"
+        },
+        {
+          "name": "quality_batches_owner",
+          "definition": "CREATE INDEX quality_batches_owner ON quality_batches(agent_id,created_ms,id)"
+        },
+        {
+          "name": "quality_batches_parent",
+          "definition": "CREATE INDEX quality_batches_parent ON quality_batches(parent_id,created_ms,id)"
+        },
+        {
+          "name": "quality_batches_queue",
+          "definition": "CREATE INDEX quality_batches_queue ON quality_batches(state,created_ms)"
+        }
+      ]
+    },
+    "quality_bindings": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_bindings (\n    id TEXT PRIMARY KEY NOT NULL,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK(revision>0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "quality_bindings_parent",
+          "definition": "CREATE INDEX quality_bindings_parent ON quality_bindings(parent_id,created_ms)"
+        },
+        {
+          "name": "quality_bindings_scope",
+          "definition": "CREATE INDEX quality_bindings_scope ON quality_bindings(agent_id,created_ms,id)"
+        },
+        {
+          "name": "quality_single_binding",
+          "definition": "CREATE UNIQUE INDEX quality_single_binding ON quality_bindings(agent_id)"
+        }
+      ]
+    },
+    "quality_calls": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_calls (\n    id TEXT PRIMARY KEY NOT NULL,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK(revision>0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "quality_adopted_call",
+          "definition": "CREATE UNIQUE INDEX quality_adopted_call ON quality_calls(parent_id,json_extract(doc,'$.callId')) WHERE json_extract(doc,'$.selectedAttempt')=1"
+        },
+        {
+          "name": "quality_call_attempt",
+          "definition": "CREATE UNIQUE INDEX quality_call_attempt ON quality_calls(parent_id,json_extract(doc,'$.attemptId'))"
+        },
+        {
+          "name": "quality_calls_parent",
+          "definition": "CREATE INDEX quality_calls_parent ON quality_calls(parent_id,created_ms)"
+        },
+        {
+          "name": "quality_calls_scope",
+          "definition": "CREATE INDEX quality_calls_scope ON quality_calls(agent_id,created_ms,id)"
+        }
+      ]
+    },
+    "quality_cases": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_cases (\n    id TEXT PRIMARY KEY NOT NULL,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK(revision>0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "quality_cases_owner",
+          "definition": "CREATE INDEX quality_cases_owner ON quality_cases(agent_id,created_ms,id)"
+        },
+        {
+          "name": "quality_cases_parent",
+          "definition": "CREATE INDEX quality_cases_parent ON quality_cases(parent_id,created_ms,id)"
+        },
+        {
+          "name": "quality_cases_side",
+          "definition": "CREATE UNIQUE INDEX quality_cases_side ON quality_cases(parent_id,json_extract(doc,'$.caseId'),json_extract(doc,'$.side'))"
+        }
+      ]
+    },
+    "quality_changes": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_changes (\n    id TEXT PRIMARY KEY NOT NULL,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK(revision>0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "quality_changes_owner",
+          "definition": "CREATE INDEX quality_changes_owner ON quality_changes(agent_id,created_ms,id)"
+        },
+        {
+          "name": "quality_changes_parent",
+          "definition": "CREATE INDEX quality_changes_parent ON quality_changes(parent_id,created_ms,id)"
+        },
+        {
+          "name": "quality_changes_task",
+          "definition": "CREATE UNIQUE INDEX quality_changes_task ON quality_changes(parent_id)"
+        }
+      ]
+    },
+    "quality_commands": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_commands (\n    id TEXT PRIMARY KEY NOT NULL,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK(revision>0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "quality_commands_parent",
+          "definition": "CREATE INDEX quality_commands_parent ON quality_commands(parent_id,created_ms)"
+        },
+        {
+          "name": "quality_commands_scope",
+          "definition": "CREATE INDEX quality_commands_scope ON quality_commands(agent_id,created_ms,id)"
+        }
+      ]
+    },
+    "quality_decisions": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_decisions (\n    id TEXT PRIMARY KEY NOT NULL,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK(revision>0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "quality_decisions_call",
+          "definition": "CREATE UNIQUE INDEX quality_decisions_call ON quality_decisions(parent_id,json_extract(doc,'$.index'))"
+        },
+        {
+          "name": "quality_decisions_owner",
+          "definition": "CREATE INDEX quality_decisions_owner ON quality_decisions(agent_id,created_ms,id)"
+        },
+        {
+          "name": "quality_decisions_parent",
+          "definition": "CREATE INDEX quality_decisions_parent ON quality_decisions(parent_id,created_ms,id)"
+        }
+      ]
+    },
+    "quality_effects": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_effects (\n    id TEXT PRIMARY KEY,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK (revision > 0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "ix_quality_effect_scope",
+          "definition": "CREATE INDEX ix_quality_effect_scope ON quality_effects(parent_id,created_ms)"
+        },
+        {
+          "name": "uq_quality_receipt",
+          "definition": "CREATE UNIQUE INDEX uq_quality_receipt ON quality_effects(json_extract(doc,'$.source'),json_extract(doc,'$.eventId'))"
+        }
+      ]
+    },
+    "quality_experiments": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_experiments (\n    id TEXT PRIMARY KEY,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK (revision > 0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "uq_quality_active_agent",
+          "definition": "CREATE UNIQUE INDEX uq_quality_active_agent ON quality_experiments(agent_id) WHERE state IN ('created','active')"
+        }
+      ]
+    },
+    "quality_exposures": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_exposures (\n    id TEXT PRIMARY KEY,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK (revision > 0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "ix_quality_exposure_stage",
+          "definition": "CREATE INDEX ix_quality_exposure_stage ON quality_exposures(parent_id,json_extract(doc,'$.stageId'),created_ms)"
+        },
+        {
+          "name": "uq_quality_exposure",
+          "definition": "CREATE UNIQUE INDEX uq_quality_exposure ON quality_exposures(json_extract(doc,'$.runId'))"
+        }
+      ]
+    },
+    "quality_findings": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_findings (\n    id TEXT PRIMARY KEY,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK (revision > 0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "ix_quality_finding_agent",
+          "definition": "CREATE INDEX ix_quality_finding_agent ON quality_findings(agent_id,updated_ms)"
+        },
+        {
+          "name": "ix_quality_finding_run",
+          "definition": "CREATE INDEX ix_quality_finding_run ON quality_findings(agent_id,json_extract(doc,'$.runId'))"
+        },
+        {
+          "name": "uq_quality_issue",
+          "definition": "CREATE UNIQUE INDEX uq_quality_issue ON quality_findings(agent_id, parent_id, json_extract(doc,'$.issueKey'))"
+        }
+      ]
+    },
+    "quality_gates": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_gates (\n    id TEXT PRIMARY KEY NOT NULL,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK(revision>0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "quality_gates_batch",
+          "definition": "CREATE UNIQUE INDEX quality_gates_batch ON quality_gates(parent_id)"
+        },
+        {
+          "name": "quality_gates_owner",
+          "definition": "CREATE INDEX quality_gates_owner ON quality_gates(agent_id,created_ms,id)"
+        },
+        {
+          "name": "quality_gates_parent",
+          "definition": "CREATE INDEX quality_gates_parent ON quality_gates(parent_id,created_ms,id)"
+        }
+      ]
+    },
+    "quality_impacts": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_impacts (\n    id TEXT PRIMARY KEY NOT NULL,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK(revision>0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "quality_impacts_agent",
+          "definition": "CREATE UNIQUE INDEX quality_impacts_agent ON quality_impacts(parent_id,agent_id)"
+        },
+        {
+          "name": "quality_impacts_owner",
+          "definition": "CREATE INDEX quality_impacts_owner ON quality_impacts(agent_id,created_ms,id)"
+        },
+        {
+          "name": "quality_impacts_parent",
+          "definition": "CREATE INDEX quality_impacts_parent ON quality_impacts(parent_id,created_ms,id)"
+        }
+      ]
+    },
+    "quality_inspection_turns": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_inspection_turns (\n    id TEXT PRIMARY KEY,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK (revision > 0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "ix_quality_inspection_turns",
+          "definition": "CREATE INDEX ix_quality_inspection_turns ON quality_inspection_turns(parent_id,created_ms)"
+        }
+      ]
+    },
+    "quality_inspections": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_inspections (\n    id TEXT PRIMARY KEY,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK (revision > 0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "ix_quality_inspection_agent",
+          "definition": "CREATE INDEX ix_quality_inspection_agent ON quality_inspections(agent_id,created_ms)"
+        },
+        {
+          "name": "ix_quality_inspection_progress",
+          "definition": "CREATE INDEX ix_quality_inspection_progress ON quality_inspections(state,updated_ms)"
+        },
+        {
+          "name": "uq_quality_inspection_session",
+          "definition": "CREATE UNIQUE INDEX uq_quality_inspection_session ON quality_inspections(parent_id)"
+        }
+      ]
+    },
+    "quality_jobs": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_jobs (\n    id TEXT PRIMARY KEY NOT NULL,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK(revision>0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "quality_active_jobs",
+          "definition": "CREATE INDEX quality_active_jobs ON quality_jobs(state,updated_ms)"
+        },
+        {
+          "name": "quality_jobs_parent",
+          "definition": "CREATE INDEX quality_jobs_parent ON quality_jobs(parent_id,created_ms)"
+        },
+        {
+          "name": "quality_jobs_scope",
+          "definition": "CREATE INDEX quality_jobs_scope ON quality_jobs(agent_id,created_ms,id)"
+        }
+      ]
+    },
+    "quality_knowledge_changes": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_knowledge_changes (\n    id TEXT PRIMARY KEY NOT NULL,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK(revision>0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "quality_knowledge_by_library",
+          "definition": "CREATE INDEX quality_knowledge_by_library ON quality_knowledge_changes(json_extract(doc,'$.libraryId'),state)"
+        },
+        {
+          "name": "quality_knowledge_changes_owner",
+          "definition": "CREATE INDEX quality_knowledge_changes_owner ON quality_knowledge_changes(agent_id,created_ms,id)"
+        },
+        {
+          "name": "quality_knowledge_changes_parent",
+          "definition": "CREATE INDEX quality_knowledge_changes_parent ON quality_knowledge_changes(parent_id,created_ms,id)"
+        }
+      ]
+    },
+    "quality_metrics": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_metrics (\n    id TEXT PRIMARY KEY,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK (revision > 0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "uq_quality_metric",
+          "definition": "CREATE UNIQUE INDEX uq_quality_metric ON quality_metrics(parent_id,json_extract(doc,'$.metricId'))"
+        }
+      ]
+    },
+    "quality_outcome_events": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_outcome_events (\n    id TEXT PRIMARY KEY,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK (revision > 0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "ix_quality_biz_early",
+          "definition": "CREATE INDEX ix_quality_biz_early ON quality_outcome_events(agent_id,json_extract(doc,'$.actionType'),json_extract(doc,'$.operationId'),parent_id)"
+        },
+        {
+          "name": "ix_quality_outcome_history",
+          "definition": "CREATE INDEX ix_quality_outcome_history ON quality_outcome_events(parent_id,created_ms)"
+        },
+        {
+          "name": "uq_quality_biz_event",
+          "definition": "CREATE UNIQUE INDEX uq_quality_biz_event ON quality_outcome_events(agent_id,json_extract(doc,'$.source'),json_extract(doc,'$.eventId'))"
+        }
+      ]
+    },
+    "quality_outcome_inputs": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_outcome_inputs (\n    id TEXT PRIMARY KEY,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK (revision > 0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "ix_quality_outcome_inputs",
+          "definition": "CREATE INDEX ix_quality_outcome_inputs ON quality_outcome_inputs(parent_id)"
+        }
+      ]
+    },
+    "quality_outcome_rules": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_outcome_rules (\n    id TEXT PRIMARY KEY,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK (revision > 0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "uq_quality_outcome_rule",
+          "definition": "CREATE UNIQUE INDEX uq_quality_outcome_rule ON quality_outcome_rules(agent_id,json_extract(doc,'$.policyRevision'),json_extract(doc,'$.actionType'))"
+        }
+      ]
+    },
+    "quality_outcomes": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_outcomes (\n    id TEXT PRIMARY KEY,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK (revision > 0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "ix_quality_outcome_query",
+          "definition": "CREATE INDEX ix_quality_outcome_query ON quality_outcomes(state,json_extract(doc,'$.dueMs'))"
+        },
+        {
+          "name": "ix_quality_outcome_request",
+          "definition": "CREATE INDEX ix_quality_outcome_request ON quality_outcomes(parent_id)"
+        },
+        {
+          "name": "uq_quality_operation",
+          "definition": "CREATE UNIQUE INDEX uq_quality_operation ON quality_outcomes(agent_id,json_extract(doc,'$.actionType'),json_extract(doc,'$.operationId'))"
+        }
+      ]
+    },
+    "quality_policies": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_policies (\n    id TEXT PRIMARY KEY,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK (revision > 0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "uq_quality_policy",
+          "definition": "CREATE UNIQUE INDEX uq_quality_policy ON quality_policies(agent_id)"
+        }
+      ]
+    },
+    "quality_policy_history": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_policy_history (\n    id TEXT PRIMARY KEY,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK (revision > 0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "ix_quality_policy_at",
+          "definition": "CREATE INDEX ix_quality_policy_at ON quality_policy_history(agent_id,created_ms)"
+        },
+        {
+          "name": "uq_quality_policy_history",
+          "definition": "CREATE UNIQUE INDEX uq_quality_policy_history ON quality_policy_history(agent_id, json_extract(doc,'$.policyRevision'))"
+        }
+      ]
+    },
+    "quality_releases": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_releases (\n    id TEXT PRIMARY KEY NOT NULL,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK(revision>0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "quality_releases_parent",
+          "definition": "CREATE INDEX quality_releases_parent ON quality_releases(parent_id,created_ms)"
+        },
+        {
+          "name": "quality_releases_scope",
+          "definition": "CREATE INDEX quality_releases_scope ON quality_releases(agent_id,created_ms,id)"
+        }
+      ]
+    },
+    "quality_repairs": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_repairs (\n    id TEXT PRIMARY KEY NOT NULL,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK(revision>0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "quality_repairs_finding",
+          "definition": "CREATE UNIQUE INDEX quality_repairs_finding ON quality_repairs(agent_id,json_extract(doc,'$.issueKey')) WHERE json_extract(doc,'$.issueKey') IS NOT NULL"
+        },
+        {
+          "name": "quality_repairs_owner",
+          "definition": "CREATE INDEX quality_repairs_owner ON quality_repairs(agent_id,created_ms,id)"
+        },
+        {
+          "name": "quality_repairs_parent",
+          "definition": "CREATE INDEX quality_repairs_parent ON quality_repairs(parent_id,created_ms,id)"
+        },
+        {
+          "name": "quality_repairs_queue",
+          "definition": "CREATE INDEX quality_repairs_queue ON quality_repairs(state,created_ms)"
+        }
+      ]
+    },
+    "quality_reports": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_reports (\n    id TEXT PRIMARY KEY,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK (revision > 0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "ix_quality_report",
+          "definition": "CREATE INDEX ix_quality_report ON quality_reports(parent_id,created_ms)"
+        }
+      ]
+    },
+    "quality_requests": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_requests (\n    id TEXT PRIMARY KEY NOT NULL,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK(revision>0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "quality_one_turn",
+          "definition": "CREATE UNIQUE INDEX quality_one_turn ON quality_requests(parent_id,json_extract(doc,'$.turnId'))"
+        },
+        {
+          "name": "quality_request_state",
+          "definition": "CREATE INDEX quality_request_state ON quality_requests(state,updated_ms)"
+        },
+        {
+          "name": "quality_requests_parent",
+          "definition": "CREATE INDEX quality_requests_parent ON quality_requests(parent_id,created_ms)"
+        },
+        {
+          "name": "quality_requests_scope",
+          "definition": "CREATE INDEX quality_requests_scope ON quality_requests(agent_id,created_ms,id)"
+        }
+      ]
+    },
+    "quality_rollbacks": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_rollbacks (\n    id TEXT PRIMARY KEY,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK (revision > 0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "uq_quality_stop",
+          "definition": "CREATE UNIQUE INDEX uq_quality_stop ON quality_rollbacks(parent_id,json_extract(doc,'$.epoch'))"
+        }
+      ]
+    },
+    "quality_sessions": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_sessions (\n    id TEXT PRIMARY KEY NOT NULL,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK(revision>0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "quality_sessions_external",
+          "definition": "CREATE UNIQUE INDEX quality_sessions_external ON quality_sessions(\n agent_id,json_extract(doc,'$.sourceSystem'),json_extract(doc,'$.channel'),json_extract(doc,'$.trafficSource'),json_extract(doc,'$.sessionId'))"
+        },
+        {
+          "name": "quality_sessions_parent",
+          "definition": "CREATE INDEX quality_sessions_parent ON quality_sessions(parent_id,created_ms)"
+        },
+        {
+          "name": "quality_sessions_scope",
+          "definition": "CREATE INDEX quality_sessions_scope ON quality_sessions(agent_id,created_ms,id)"
+        }
+      ]
+    },
+    "quality_stages": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_stages (\n    id TEXT PRIMARY KEY,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK (revision > 0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "uq_quality_stage_order",
+          "definition": "CREATE UNIQUE INDEX uq_quality_stage_order ON quality_stages(parent_id,json_extract(doc,'$.position'))"
+        }
+      ]
+    },
+    "quality_standards": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_standards (\n    id TEXT PRIMARY KEY,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK (revision > 0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "ix_quality_standard_job",
+          "definition": "CREATE INDEX ix_quality_standard_job ON quality_standards(state,updated_ms)"
+        },
+        {
+          "name": "uq_quality_standard_start",
+          "definition": "CREATE UNIQUE INDEX uq_quality_standard_start ON quality_standards(agent_id, json_extract(doc,'$.effectiveMs')) WHERE state='published'"
+        },
+        {
+          "name": "uq_quality_standard_version",
+          "definition": "CREATE UNIQUE INDEX uq_quality_standard_version ON quality_standards(agent_id, json_extract(doc,'$.standardVersion')) WHERE state='published'"
+        }
+      ]
+    },
+    "quality_steps": {
+      "columns": [
+        "id",
+        "agent_id",
+        "parent_id",
+        "state",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "doc"
+      ],
+      "create": "CREATE TABLE quality_steps (\n    id TEXT PRIMARY KEY NOT NULL,\n    agent_id TEXT NOT NULL,\n    parent_id TEXT,\n    state TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK(revision>0),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    doc TEXT NOT NULL CHECK(json_valid(doc))\n)",
+      "indexes": [
+        {
+          "name": "quality_step_instance",
+          "definition": "CREATE UNIQUE INDEX quality_step_instance ON quality_steps(parent_id,json_extract(doc,'$.instancePath'))"
+        },
+        {
+          "name": "quality_steps_parent",
+          "definition": "CREATE INDEX quality_steps_parent ON quality_steps(parent_id,created_ms)"
+        },
+        {
+          "name": "quality_steps_scope",
+          "definition": "CREATE INDEX quality_steps_scope ON quality_steps(agent_id,created_ms,id)"
+        }
+      ]
+    },
+    "run_events": {
+      "columns": [
+        "run_id",
+        "seq",
+        "kind",
+        "node_id",
+        "edge_id",
+        "payload_json",
+        "at_ms"
+      ],
+      "create": "CREATE TABLE run_events (\n    run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,\n    seq INTEGER NOT NULL CHECK (seq > 0),\n    kind TEXT NOT NULL,\n    node_id TEXT,\n    edge_id TEXT,\n    payload_json TEXT NOT NULL CHECK (json_valid(payload_json)),\n    at_ms INTEGER NOT NULL,\n    PRIMARY KEY (run_id,seq)\n)",
+      "indexes": [
+        {
+          "name": "run_events_by_node",
+          "definition": "CREATE INDEX run_events_by_node ON run_events(run_id,node_id,seq)"
+        }
+      ]
+    },
+    "run_nodes": {
+      "columns": [
+        "run_id",
+        "node_id",
+        "ordinal",
+        "node_type",
+        "status",
+        "input_json",
+        "output_json",
+        "note",
+        "error_json",
+        "started_ms",
+        "ended_ms",
+        "node_name"
+      ],
+      "create": "CREATE TABLE run_nodes (\n    run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,\n    node_id TEXT NOT NULL,\n    ordinal INTEGER NOT NULL,\n    node_type TEXT NOT NULL,\n    status TEXT NOT NULL CHECK (status IN ('pending','running','waiting_approval','succeeded','skipped','failed','cancelled')),\n    input_json TEXT CHECK (input_json IS NULL OR json_valid(input_json)),\n    output_json TEXT CHECK (output_json IS NULL OR json_valid(output_json)),\n    note TEXT,\n    error_json TEXT CHECK (error_json IS NULL OR json_valid(error_json)),\n    started_ms INTEGER,\n    ended_ms INTEGER, node_name TEXT NOT NULL DEFAULT '',\n    PRIMARY KEY (run_id,node_id),\n    UNIQUE (run_id,ordinal)\n)",
+      "indexes": [
+        {
+          "name": "run_nodes_by_type_state",
+          "definition": "CREATE INDEX run_nodes_by_type_state ON run_nodes(node_type,status,run_id)"
+        }
+      ]
+    },
+    "runs": {
+      "columns": [
+        "id",
+        "idempotency_key",
+        "request_hash",
+        "graph_hash",
+        "name",
+        "graph_json",
+        "input_text",
+        "engine_version",
+        "model_profile_json",
+        "status",
+        "last_seq",
+        "created_ms",
+        "queued_ms",
+        "updated_ms",
+        "terminal_ms",
+        "outputs_json",
+        "error_json",
+        "workflow_id",
+        "workflow_revision"
+      ],
+      "create": "CREATE TABLE runs (\n    id TEXT PRIMARY KEY NOT NULL,\n    idempotency_key TEXT NOT NULL UNIQUE,\n    request_hash TEXT NOT NULL,\n    graph_hash TEXT NOT NULL,\n    name TEXT NOT NULL,\n    graph_json TEXT NOT NULL CHECK (json_valid(graph_json)),\n    input_text TEXT NOT NULL,\n    engine_version TEXT NOT NULL,\n    model_profile_json TEXT NOT NULL CHECK (json_valid(model_profile_json)),\n    status TEXT NOT NULL CHECK (status IN ('queued','running','waiting_approval','succeeded','failed','cancelled')),\n    last_seq INTEGER NOT NULL DEFAULT 0 CHECK (last_seq >= 0),\n    created_ms INTEGER NOT NULL,\n    queued_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    terminal_ms INTEGER,\n    outputs_json TEXT CHECK (outputs_json IS NULL OR json_valid(outputs_json)),\n    error_json TEXT CHECK (error_json IS NULL OR json_valid(error_json)), workflow_id TEXT REFERENCES workflows(id), workflow_revision INTEGER,\n    CHECK ((status IN ('succeeded','failed','cancelled')) = (terminal_ms IS NOT NULL))\n)",
+      "indexes": [
+        {
+          "name": "runs_by_workflow",
+          "definition": "CREATE INDEX runs_by_workflow ON runs(workflow_id,created_ms DESC,id DESC)"
+        },
+        {
+          "name": "runs_expiry",
+          "definition": "CREATE INDEX runs_expiry ON runs(terminal_ms) WHERE terminal_ms IS NOT NULL"
+        },
+        {
+          "name": "runs_queue",
+          "definition": "CREATE INDEX runs_queue ON runs(status,queued_ms,id)"
+        },
+        {
+          "name": "runs_recent",
+          "definition": "CREATE INDEX runs_recent ON runs(created_ms DESC,id DESC)"
+        }
+      ]
+    },
+    "taken_edges": {
+      "columns": [
+        "run_id",
+        "edge_id",
+        "from_node",
+        "port",
+        "to_node"
+      ],
+      "create": "CREATE TABLE taken_edges (\n    run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,\n    edge_id TEXT NOT NULL,\n    from_node TEXT NOT NULL,\n    port TEXT NOT NULL,\n    to_node TEXT NOT NULL,\n    PRIMARY KEY (run_id,edge_id),\n    FOREIGN KEY (run_id,from_node) REFERENCES run_nodes(run_id,node_id) ON DELETE CASCADE,\n    FOREIGN KEY (run_id,to_node) REFERENCES run_nodes(run_id,node_id) ON DELETE CASCADE\n)",
+      "indexes": []
+    },
+    "workflows": {
+      "columns": [
+        "id",
+        "name",
+        "graph_json",
+        "graph_hash",
+        "create_hash",
+        "revision",
+        "created_ms",
+        "updated_ms",
+        "deleted_ms"
+      ],
+      "create": "CREATE TABLE workflows (\n    id TEXT PRIMARY KEY,\n    name TEXT NOT NULL,\n    graph_json TEXT NOT NULL CHECK (json_valid(graph_json)),\n    graph_hash TEXT NOT NULL,\n    create_hash TEXT NOT NULL,\n    revision INTEGER NOT NULL CHECK (revision >= 1),\n    created_ms INTEGER NOT NULL,\n    updated_ms INTEGER NOT NULL,\n    deleted_ms INTEGER\n)",
+      "indexes": [
+        {
+          "name": "workflows_recent",
+          "definition": "CREATE INDEX workflows_recent ON workflows(updated_ms DESC,id DESC) WHERE deleted_ms IS NULL"
+        }
+      ]
+    }
+  }
+}

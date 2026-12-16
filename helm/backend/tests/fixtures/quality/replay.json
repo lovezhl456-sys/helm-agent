@@ -1,0 +1,6 @@
+[
+  {"target":"writeCoupon","selected":true,"input":{"user":"U17"},"expected":"simulated","writes":0},
+  {"target":"queryCoupon","selected":false,"input":{"user":"U17"},"expected":"history","result":{"count":0},"calls":0},
+  {"target":"queryCoupon","selected":true,"input":{"user":"U17"},"expected":"sandbox","calls":1},
+  {"target":"queryCoupon","selected":false,"input":{"user":"U18"},"expected":"sandbox","calls":1}
+]

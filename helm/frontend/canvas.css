@@ -1,0 +1,213 @@
+/* 画布使用 Wire Lab 的色板与几何尺寸，界面其余部分保留工作台样式。 */
+workflow-canvas {
+  --tone:var(--wf-teal);
+  --wf-canvas:light-dark(#f1f5f5,#111820);
+  --wf-dot:light-dark(#cad5d6,#2b3742);
+  --wf-card:light-dark(#fff,#1e2730);
+  --wf-border:light-dark(#b6c9c7,#455461);
+  --wf-tool:light-dark(#fbfdfd,#1a2129);
+  --wf-soft:light-dark(#e9eff0,#20262e);
+  --wf-line:light-dark(#d1dcdd,#303943);
+  --wf-ink:light-dark(#172828,#ecf0f4);
+  --wf-sub:light-dark(#526663,#a5b0bc);
+  --wf-muted:light-dark(#657873,#82919e);
+  --wf-accent:light-dark(#077d67,#71e8c8);
+  --wf-active:light-dark(#dbf1ea,#183a35);
+  --wf-ok:light-dark(#328361,#82bf9a);
+  --wf-error:light-dark(#af334e,#ff8793);
+  --wf-teal:light-dark(#249b80,#69dfc0);
+  --wf-violet:light-dark(#895eb4,#b49af0);
+  --wf-blue:light-dark(#387caf,#89bcf2);
+  --wf-amber:light-dark(#a76c27,#eac184);
+  --wf-shadow:0 5px 15px #274b3f12;
+  --wf-mono:ui-monospace,SFMono-Regular,Consolas,monospace;
+  position:relative;display:block;flex:1;min-height:0;overflow:hidden;isolation:isolate;
+  color:var(--wf-ink);background:var(--wf-canvas);
+  font-family:Inter,-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+}
+:root[data-theme=dark] workflow-canvas {--wf-shadow:0 8px 22px #05090d36}
+workflow-canvas * {box-sizing:border-box}
+workflow-canvas button {font:inherit;color:inherit;background:transparent;border:0;cursor:pointer;touch-action:manipulation}
+workflow-canvas button:disabled {cursor:default}
+workflow-canvas :is(button,summary):focus-visible {outline:2px solid var(--wf-accent);outline-offset:2px}
+workflow-canvas [hidden] {display:none!important}
+workflow-canvas .ico {display:inline-block;width:18px;height:18px;vertical-align:middle;flex:none}
+workflow-canvas [data-tone=teal] {--tone:var(--wf-teal)}
+workflow-canvas [data-tone=violet] {--tone:var(--wf-violet)}
+workflow-canvas [data-tone=blue] {--tone:var(--wf-blue)}
+workflow-canvas [data-tone=amber] {--tone:var(--wf-amber)}
+workflow-canvas .surface {
+  position:absolute;inset:0;overflow:hidden;touch-action:none;user-select:none;
+  background-color:var(--wf-canvas);
+  background-image:radial-gradient(circle,var(--wf-dot) 1px,transparent 1.25px);background-size:21px 21px;
+}
+workflow-canvas .surface:focus {outline:none}
+workflow-canvas .surface:focus-visible:not(.pointer-input) {outline:2px solid var(--wf-accent);outline-offset:-2px}
+workflow-canvas .world,workflow-canvas .wire-world {
+  position:absolute;top:0;left:0;width:0;height:0;transform-origin:0 0;pointer-events:none;
+}
+workflow-canvas .world {z-index:3}
+workflow-canvas .wires,workflow-canvas .cards {position:absolute;top:0;left:0;overflow:visible}
+workflow-canvas .fx-layer {position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none}
+workflow-canvas .comet-layer {z-index:1}
+workflow-canvas .arc-layer {z-index:2}
+workflow-canvas .port-hands {width:256px;height:256px;z-index:5}
+workflow-canvas .gesture-layer {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
+workflow-canvas .gesture-layer > rect {fill:color-mix(in srgb,var(--wf-accent) 12%,transparent);stroke:var(--wf-accent);stroke-dasharray:5 3}
+workflow-canvas .gesture-layer > path {fill:none;stroke:var(--wf-error);stroke-width:2;stroke-linecap:round;stroke-dasharray:4 3}
+workflow-canvas .wires path {fill:none;stroke-linecap:round;stroke-linejoin:round}
+workflow-canvas .edge-visible {stroke:var(--tone);stroke-width:2.6;opacity:.82;pointer-events:none}
+workflow-canvas .edge-halo {stroke:var(--tone);stroke-width:7;opacity:.06;pointer-events:none}
+workflow-canvas .edge-hit {stroke:transparent;stroke-width:18;vector-effect:non-scaling-stroke;pointer-events:stroke;cursor:pointer}
+workflow-canvas .edge-hit:focus {outline:none}
+workflow-canvas .wire-group:is(:hover,:focus-within,.selected,.grouped) .edge-visible {stroke:var(--wf-accent);stroke-width:4;opacity:1}
+workflow-canvas .wire-group:is(:hover,:focus-within,.selected,.grouped) .edge-halo {stroke:var(--wf-accent);stroke-width:9;opacity:.2}
+workflow-canvas .wire-group.rewiring {opacity:.28}
+workflow-canvas[data-observing] .wire-group:not(.taken):not(.current-edge) .edge-visible {stroke:var(--wf-muted);stroke-dasharray:5 5;opacity:.62}
+workflow-canvas[data-observing] .wire-group:not(.taken) .edge-halo {opacity:0}
+workflow-canvas .wire-group.taken .edge-visible {stroke:var(--wf-ok);stroke-width:3.2;opacity:1}
+workflow-canvas .wire-group.current-edge .edge-visible {stroke:var(--wf-accent);stroke-width:4;opacity:1}
+workflow-canvas .wire-group.drop-target .edge-visible {stroke:var(--wf-amber);stroke-width:5;opacity:1}
+workflow-canvas .wire-group.drop-target .edge-halo {stroke:var(--wf-amber);stroke-width:12;opacity:.19}
+workflow-canvas .wire-group.cut-target .edge-visible {stroke:var(--wf-error);stroke-width:4.4;stroke-dasharray:6 3}
+workflow-canvas .pending-wire,workflow-canvas .insert-preview path {stroke:var(--wf-accent);stroke-width:2.8;stroke-dasharray:7 5;pointer-events:none}
+workflow-canvas .insert-preview path {stroke:var(--wf-amber)}
+workflow-canvas .wf-node {
+  position:absolute;top:0;left:0;display:flex;align-items:center;pointer-events:auto;touch-action:none;
+  width:154px;height:68px;background:var(--wf-card);border:1px solid var(--wf-border);border-radius:11px;
+  box-shadow:var(--wf-shadow);color:var(--wf-ink);
+}
+workflow-canvas .wf-node[data-free=true] {border:1.4px dashed color-mix(in srgb,var(--wf-amber) 75%,var(--wf-border));background:color-mix(in srgb,var(--wf-amber) 5%,var(--wf-card))}
+workflow-canvas .wf-node:is(.selected,.grouped,:focus-within,.dragging) {z-index:2;border-color:var(--tone);box-shadow:0 0 0 2px color-mix(in srgb,var(--tone) 14%,transparent),var(--wf-shadow)}
+workflow-canvas .wf-node:is([data-state=running],[data-state=waiting]) {background:color-mix(in srgb,var(--tone) 14%,var(--wf-card));border-color:var(--tone);box-shadow:0 0 0 3px color-mix(in srgb,var(--tone) 28%,transparent),0 0 21px color-mix(in srgb,var(--tone) 25%,transparent)}
+workflow-canvas .wf-node.dragging {cursor:grabbing;z-index:6}
+workflow-canvas .wf-node.dragging .node-main {cursor:grabbing}
+workflow-canvas [data-type=human] .node-icon {clip-path:polygon(50% 0,98% 16%,90% 67%,50% 100%,10% 67%,2% 16%);color:var(--wf-card);background:var(--tone)}
+workflow-canvas .wf-node[data-state=done] .node-icon {border-bottom:2px solid var(--wf-teal)}
+workflow-canvas .wf-node:is([data-state=running],[data-state=waiting]) {outline:2px solid var(--tone);outline-offset:2px}
+workflow-canvas .wf-node[data-state=waiting] {outline-color:var(--wf-amber)}
+workflow-canvas .wf-node[data-state=failed] {border-color:var(--wf-error)}
+workflow-canvas .wf-node:is([data-state=skipped],[data-state=unreached]) {opacity:.66}
+workflow-canvas .node-main {
+  display:block;width:100%;height:100%;padding:0 14px;text-align:left;border-radius:inherit;cursor:grab;touch-action:none;
+}
+workflow-canvas .node-main:active {cursor:grabbing}
+workflow-canvas .node-head {display:flex;align-items:center;gap:7px;min-width:0}
+workflow-canvas .node-icon {
+  flex:none;display:grid;place-items:center;width:31px;height:34px;border-radius:7px;color:var(--tone);
+  background:color-mix(in srgb,var(--tone) 12%,var(--wf-card));
+}
+workflow-canvas .node-icon svg {width:19px;height:19px}
+workflow-canvas [data-type=branch] .node-icon {height:28px;width:28px;transform:rotate(-45deg);border-radius:4px;border:1px solid var(--tone)}
+workflow-canvas [data-type=branch] .node-icon svg {transform:rotate(45deg)}
+workflow-canvas [data-type=tool] .node-icon {border-radius:50%;background:var(--tone);color:var(--wf-card)}
+workflow-canvas [data-type=classify] .node-icon {clip-path:polygon(0 0,75% 0,100% 50%,75% 100%,0 100%);padding-right:3px}
+workflow-canvas [data-type=text] .node-icon {border-inline:2px solid var(--tone);border-radius:3px}
+workflow-canvas .wf-node[data-type=merge] {border-left:4px double var(--tone)}
+workflow-canvas .wf-node[data-type=prompt] {border-top:2px dotted var(--tone)}
+workflow-canvas [data-type=variable] .node-icon {border-radius:50% 50% 5px 5px}
+workflow-canvas .node-titles {display:grid;gap:2px;min-width:0}
+workflow-canvas .node-titles :is(strong,small) {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+workflow-canvas .node-titles strong {font-size:14px;line-height:1.3;font-weight:630;letter-spacing:.1px}
+workflow-canvas .node-titles small {font-size:10.5px;line-height:1.2;color:var(--wf-muted)}
+workflow-canvas .node-remove {position:absolute;right:3px;top:0;z-index:3;display:grid;place-items:center;width:19px;height:19px;padding:0;color:var(--wf-muted);border-radius:6px}
+workflow-canvas .node-remove .ico {width:10px;height:10px}
+workflow-canvas .node-remove:is(:hover,:focus-visible) {color:var(--wf-error);background:var(--wf-soft)}
+workflow-canvas[data-readonly] .node-remove {display:none}
+workflow-canvas .node-status {position:absolute;top:-16px;left:4px;font-size:9px;line-height:1.35;color:var(--wf-sub);background:var(--wf-canvas);border-radius:4px;padding:0 4px}
+workflow-canvas .node-status:empty {display:none}
+workflow-canvas .wf-node[data-state=done] .node-status {color:var(--wf-ok)}
+workflow-canvas .wf-node[data-state=failed] .node-status {color:var(--wf-error)}
+workflow-canvas .port {
+  position:absolute;display:grid;place-items:center;width:24px;height:24px;padding:0;
+  transform:translate(-50%,-50%);border-radius:50%;cursor:crosshair;touch-action:none;z-index:2;
+}
+workflow-canvas .port::before {
+  content:"";width:9px;height:9px;border-radius:50%;border:2px solid var(--tone);
+  background:var(--wf-card);box-sizing:border-box;
+}
+workflow-canvas .port.out::before {background:var(--tone);box-shadow:0 0 0 3px var(--wf-card)}
+workflow-canvas .port[data-port=no] {--tone:var(--wf-violet)}
+workflow-canvas .port:is(:hover,.origin,.matched,.edit-end)::before {box-shadow:0 0 0 4px color-mix(in srgb,var(--tone) 22%,transparent)}
+workflow-canvas .port.matched::before {outline:1px solid var(--wf-accent);outline-offset:4px}
+workflow-canvas .port-label {position:absolute;font:9px/1.15 system-ui;white-space:nowrap;background:var(--wf-canvas);color:var(--wf-sub);padding:1px 2px;border-radius:2px;pointer-events:none}
+workflow-canvas [data-dock=right] .port-label {left:calc(50% + 7px)}
+workflow-canvas [data-dock=left] .port-label {right:calc(50% + 7px)}
+workflow-canvas [data-dock=top] .port-label {bottom:calc(50% + 7px)}
+workflow-canvas [data-dock=bottom] .port-label {top:calc(50% + 7px)}
+workflow-canvas[data-mode=pan] :is(.surface,.node-main) {cursor:grab}
+workflow-canvas[data-mode=pan] .surface:active {cursor:grabbing}
+workflow-canvas:is([data-mode=box],[data-mode=cut]) :is(.surface,.node-main,.edge-hit) {cursor:crosshair}
+workflow-canvas :is(.canvas-tools,.zoom-dock,.wire-options,.wire-context,.map-box,.wiring-note) {
+  position:absolute;z-index:7;border:1px solid var(--wf-line);border-radius:9px;background:var(--wf-tool);
+  color:var(--wf-sub);box-shadow:var(--wf-shadow);font-size:12px;
+}
+workflow-canvas :is(.canvas-tools,.zoom-dock,.wire-context) {display:flex;align-items:center;gap:2px;padding:4px}
+workflow-canvas .canvas-tools {left:16px;bottom:14px}
+workflow-canvas .zoom-dock {right:16px;bottom:14px}
+workflow-canvas :is(.canvas-tools,.zoom-dock) button {width:30px;height:30px;padding:0;display:grid;place-items:center;border-radius:5px;font-size:17px}
+workflow-canvas :is(.canvas-tools,.zoom-dock,.wire-context) button:not(:disabled):hover {background:var(--wf-soft);color:var(--wf-ink)}
+workflow-canvas :is(.canvas-tools,.zoom-dock) button[aria-pressed=true] {background:var(--wf-active);color:var(--wf-accent)}
+workflow-canvas :is(.canvas-tools,.zoom-dock) button:disabled {opacity:.35}
+workflow-canvas :is(.canvas-tools,.zoom-dock) i {height:16px;width:1px;background:var(--wf-line);margin:0 3px}
+workflow-canvas .zoom-value {min-width:35px;text-align:center;font:11px var(--wf-mono)}
+workflow-canvas .map-box {bottom:60px;right:16px;padding:3px}
+workflow-canvas .map-box canvas {display:block;width:128px;height:63px}
+workflow-canvas .wire-options {right:12px;top:10px}
+workflow-canvas .wire-options summary {padding:8px 10px;cursor:pointer;font-weight:600}
+workflow-canvas .wire-options:not(.canvas-drawer) div {display:grid;gap:7px;padding:4px 10px 11px}
+workflow-canvas .wire-options:not(.canvas-drawer) label {display:flex;align-items:center;gap:6px}
+workflow-canvas .wire-options input {accent-color:var(--wf-accent)}
+workflow-canvas .wire-context {top:9px;left:12px;gap:4px;max-width:calc(100% - 112px);flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;touch-action:pan-x;border-color:var(--wf-border);border-radius:8px;box-shadow:var(--wf-shadow)}
+workflow-canvas .wire-context strong {white-space:nowrap;font-size:11px;font-weight:600;padding:0 6px;color:var(--wf-sub)}
+workflow-canvas .wire-context button {flex:none;padding:4px 7px;border-radius:5px;background:var(--wf-soft);font-size:12px;white-space:nowrap}
+workflow-canvas .wire-context button[data-action=delete] {color:var(--wf-error)}
+workflow-canvas .wire-context button:disabled {opacity:.42}
+workflow-canvas .wiring-note {left:12px;top:10px;max-width:calc(100% - 112px);padding:7px 9px}
+workflow-canvas .wiring-note button {color:var(--wf-accent);text-decoration:underline}
+workflow-canvas:not([data-editor]) :is([data-cmd=box],[data-cmd=cut],[data-cmd=undo],[data-cmd=redo],.history-divider),
+workflow-canvas[data-readonly] :is([data-cmd=box],[data-cmd=cut],[data-cmd=undo],[data-cmd=redo],.history-divider){display:none}
+@media(max-width:700px){
+  workflow-canvas .canvas-tools {left:7px;bottom:max(9px,env(safe-area-inset-bottom))}
+  workflow-canvas .zoom-dock {right:7px;bottom:max(9px,env(safe-area-inset-bottom))}
+  workflow-canvas :is(.canvas-tools,.zoom-dock) {padding:3px;gap:0}
+  workflow-canvas :is(.canvas-tools,.zoom-dock) button {width:26px;height:30px}
+  workflow-canvas .zoom-value {min-width:29px}
+  workflow-canvas .node-main {padding:0 11px}
+  workflow-canvas .node-head {gap:7px}
+  workflow-canvas .node-titles strong {font-size:13px}
+  workflow-canvas .node-icon {width:26px;height:28px}
+  workflow-canvas .node-icon svg {width:16px}
+  workflow-canvas .node-titles small {font-size:10px}
+  workflow-canvas .wf-node {border-radius:8px}
+  workflow-canvas .node-remove {width:22px;height:22px}
+  workflow-canvas .wire-context {left:7px}
+  workflow-canvas .wire-options {right:7px}
+}
+@media(max-width:350px){workflow-canvas .zoom-dock [data-cmd=map]{display:none}}
+workflow-canvas .pending-wire.invalid {stroke:var(--wf-error)}
+workflow-canvas .edit-knob {pointer-events:all;cursor:grab;touch-action:none}
+workflow-canvas .edit-knob .halo {fill:transparent}
+workflow-canvas .edit-knob .dot {stroke:var(--wf-accent);stroke-width:2;fill:var(--wf-tool)}
+workflow-canvas .edit-knob.active .dot {fill:var(--wf-accent)}
+workflow-canvas .break-dot {fill:var(--wf-amber);stroke:var(--wf-canvas);stroke-width:2;pointer-events:none}
+@media(max-width:700px){workflow-canvas .wire-context {top:3px;gap:3px;max-width:calc(100% - 14px)} workflow-canvas .wire-context:not([hidden]) ~ .wire-options {top:44px} workflow-canvas .wire-context strong{display:none} workflow-canvas .wire-context button{padding:4px 5px}}
+
+workflow-canvas .wire-group.break-hit .edge-visible {stroke:var(--wf-amber);stroke-width:5;filter:drop-shadow(0 0 3px var(--wf-amber))}
+
+.route-caption{font:600 11px system-ui;fill:var(--ink,#203b3b);stroke:var(--surface,#fff);stroke-width:3px;paint-order:stroke;pointer-events:all;cursor:pointer}.edge-route-form form,.edge-route-form form>div{display:grid;gap:8px}.edge-route-form [hidden]{display:none}
+.route-add-actions,.route-agent-links { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:10px 0 }
+.route-agent-links select { flex:1; min-width:0 }
+.edge-route-form .form-field { margin:0 }
+.edge-route-form .form-field :is(input,select) { min-height:36px; font-size:13px }
+.edge-route-form p:empty { display:none }
+workflow-canvas .edge-route-shortcut { position:absolute; left:12px; top:12px; z-index:6; padding:6px 10px; border:1px solid var(--wf-border); border-radius:7px; color:var(--wf-ink); background:var(--wf-surface,var(--surface)); cursor:pointer }
+workflow-canvas .edge-route-shortcut[hidden], workflow-canvas:has(.canvas-drawer[open]) .edge-route-shortcut, .has-panel .edge-route-shortcut { display:none }
+workflow-canvas .wf-node[hidden],workflow-canvas .instance-internal,
+workflow-canvas .zoom-dock button[hidden]{display:none!important}
+workflow-canvas .zoom-dock :is(.instance-all,.instance-back){font-weight:600;font-size:12px;width:auto;padding:0 8px;color:var(--wf-accent)}
+workflow-canvas .instance-toggle{position:absolute;top:calc(100% + 3px);left:3px;max-width:calc(100% - 6px);white-space:nowrap;font-size:12px;line-height:20px;min-height:22px;cursor:pointer;border:1px solid var(--wf-border);border-radius:5px;padding:0 6px;color:var(--wf-sub);background:var(--wf-card)}
+workflow-canvas .instance-toggle:hover,workflow-canvas .instance-toggle:focus-visible{background:var(--wf-active);color:var(--wf-accent)}
+workflow-canvas .instance-toggle[data-alert=true]{color:var(--wf-error);border-color:currentColor}
+workflow-canvas .wf-node.instance-folded{box-shadow:0 3px 0 var(--wf-card),0 4px 0 var(--wf-border);border-style:double}
+workflow-canvas .instance-folded :is(.port,.node-remove){visibility:hidden}
