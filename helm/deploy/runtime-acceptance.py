@@ -46,6 +46,8 @@ def check(disabled):
     def ids():
         return {p.name for p in Path("/proc").iterdir() if p.name.isdigit() and p.stat().st_uid==10002}
     env=api("GET","/functions/runtime",expected=503 if disabled else 200)
+    details=api("GET","/functions/runtime?describe=true")
+    assert details["available"] is (not disabled) and details["engine"]=="jep"
     kb="/knowledge-bases/"+api("POST","/knowledge-bases",dict(name="售后政策"),201)["id"]
     api("POST",kb+"/faqs",dict(revision=1,question="退款到账时间",answer="三个工作日",tags=["售后"]),201)
     found=api("POST",kb+"/search",dict(query="钱什么时候回来",topK=3,contentTags=["售后"]),503 if disabled else 200)

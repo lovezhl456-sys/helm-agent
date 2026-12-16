@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 import json
 import os
+import sys
 
 from runtime_support import ROOT, Mock, Runtime, model_graph
 from quality_provider_evidence import live
@@ -24,6 +25,20 @@ def run():
         with patch.dict(os.environ, {"MODEL_UI_TEST_MANUAL_PROVIDER":"explicit-live",
                                      "MODEL_UI_TEST_MODEL_ORIGIN":other.url, "HELM_FIXTURES_ONLY":"1"}):
             rt.start()
+        # 管理端允许查看离线状态。该读取不能把隔离失败变成可以执行。
+        status, details = rt.api("GET", "/functions/runtime?describe=true")
+        assert status == 200 and isinstance(details["available"], bool)
+        status, probe = rt.api("GET", "/functions/runtime")
+        if sys.platform == "linux" and not details["available"]:
+            assert status == 503 and probe["error"]["code"] == "FUNCTION_RUNTIME_UNAVAILABLE"
+        else:
+            assert status == 200 and probe == details
+        if not details["available"]:
+            schema = {"type":"object", "properties":{}}
+            draft = {"name":"未就绪测试", "code":"def main(inputs): return {}",
+                     "inputSchema":schema, "outputSchema":schema}
+            status, result = rt.api("POST", "/functions/test", {"draft":draft, "input":{}})
+            assert status == 503 and result["error"]["code"] == "FUNCTION_RUNTIME_UNAVAILABLE"
         # 即使误填了密钥，未替换公开模板中的模型名称也不应把请求发出去。
         template=json.loads((ROOT/"deploy/model.example.json").read_text())
         for key,provider in template["providers"].items():

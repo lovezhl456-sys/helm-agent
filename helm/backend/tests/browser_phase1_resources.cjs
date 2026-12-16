@@ -54,8 +54,13 @@ async function checkDesktop(browser, meta, width, height, colorScheme) {
   await page.keyboard.press("Escape");
   await waitClosed();
   assert.equal(await page.evaluate(()=>document.activeElement.id),"new-library");
+  const modelQuery="ｋ１００";
+  let holdRefresh;
+  const searchRequest=(req,text)=>req.method()==="POST"
+    &&req.url()===api+"/knowledge-bases/"+trace.create[0]?.id+"/search"&&req.postDataJSON().query===text;
   await page.route(api+"/knowledge-bases**",async route=>{
     const req=route.request(), path=new URL(req.url()).pathname;
+    if(holdRefresh&&searchRequest(req,modelQuery))await holdRefresh;
     if(req.method()!=="POST"||!path.endsWith("/knowledge-bases")&&!path.endsWith("/faqs"))return route.continue();
     const kind=path.endsWith("/faqs")?"faq":"create";
     const reply=await route.fetch({maxRedirects:0});
@@ -98,10 +103,11 @@ async function checkDesktop(browser, meta, width, height, colorScheme) {
     await $("test-query").fill(text);
     await $("test-top").fill(String(count));
     await $("test-tags").fill(tag);
-    const answer=page.waitForResponse(r=>r.request().method()==="POST"&&r.url().endsWith("/search"));
+    const answer=page.waitForResponse(r=>searchRequest(r.request(),text));
     await $("test-query").press("Enter");
     const response=await answer;
     assert.equal(response.status(),200);
+    assert.deepEqual(response.request().postDataJSON(),{query:text,topK:count,contentTags:tag?[tag]:[]});
     await page.locator(".kb-budget").waitFor();
     await checkFit();
     return response.json();
@@ -110,7 +116,7 @@ async function checkDesktop(browser, meta, width, height, colorScheme) {
   await page.getByLabel("型号 精确标识",{exact:true}).check();
   await $("kb-import-tags").fill("产品");
   await save();
-  const exact=await search("ｋ１００",3,"产品");
+  const exact=await search(modelQuery,3,"产品");
   assert.equal(exact.hits.length,1);
   await page.locator(".kb-hit").filter({hasText:"一年保修"}).waitFor();
   assert.doesNotMatch(await $("hits").innerText(),/旧型号/);
@@ -122,8 +128,22 @@ async function checkDesktop(browser, meta, width, height, colorScheme) {
   await page.getByLabel("内容 检索",{exact:true}).uncheck();
   await page.getByLabel("索引 展示",{exact:true}).uncheck();
   await page.locator(".kb-index-plan").filter({hasText:"长文需要分段"}).waitFor();
-  await save();
-  const match=await search("钱什么时候回来",1,"长文");
+  // 导入会重跑上一次检索。控制旧请求晚到，确保此时键盘提交的新问题仍能执行。
+  let release,match,lateResponse;
+  holdRefresh=new Promise(resolve=>{release=resolve;});
+  try{
+    const [refresh]=await Promise.all([page.waitForRequest(req=>searchRequest(req,modelQuery)),save()]);
+    assert.deepEqual(refresh.postDataJSON(),{query:modelQuery,topK:3,contentTags:["产品"]});
+    match=await search("钱什么时候回来",1,"长文");
+    lateResponse=page.waitForResponse(r=>r.request()===refresh);
+  }finally{
+    release();
+    holdRefresh=null;
+  }
+  const late=await lateResponse;
+  assert.equal(late.status(),200);
+  await late.finished();
+  assert.match(await $("hits").innerText(),/钱什么时候回来/);
   assert.ok(match.hits[0].semanticSegments>1&&match.hits[0].semanticScore>0);
   await page.locator(".kb-hit .kb-index-plan").filter({hasText:"语义最相关段"}).waitFor();
   await page.getByRole("button",{name:"查看来源"}).first().click();

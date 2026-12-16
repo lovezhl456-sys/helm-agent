@@ -3,7 +3,7 @@
 <link rel="stylesheet" href="./styles.css?v=95f4bce4f1"><link rel="stylesheet" href="./workspace.css?v=03e853d52c"><link rel="stylesheet" href="./authoring.css"><link rel="stylesheet" href="./functions.css?v=2a172a511c"><link rel="stylesheet" href="./asset-debug-dialog.css?v=4c16901599">
 <script defer src="./catalog.js"></script><script defer src="./backend-client.js?v=2881feb0a5"></script><script defer src="./workspace.js?v=1155b436e0"></script>
 <script defer src="./dialog-focus.js?v=f4abbffca2"></script><script defer src="./asset-debug-dialog.js?v=94f65f9f8a"></script><link rel="stylesheet" href="./directory-controls.css?v=011-2"><script defer src="./directory-tree.js?v=33e3506a4a"></script><script defer src="./directory-entry.js?v=b20ab1500c"></script><script defer src="./directory-controls.js?v=a608538987"></script><link rel="stylesheet" href="./resource-impact.css?v=bb3b4a17b3"><script defer src="./resource-impact.js?v=c4a318b1ad"></script><script defer src="./resource-permissions.js?v=8904ab9401"></script>
-<script defer src="./functions.js?v=b208b605e8"></script><link rel="stylesheet" href="./helm-nav.css?v=235d202071"><script defer src="./helm-nav.js?v=73dcc1b87f"></script>
+<script defer src="./functions.js?v=e3572d1d60"></script><link rel="stylesheet" href="./helm-nav.css?v=235d202071"><script defer src="./helm-nav.js?v=73dcc1b87f"></script>
 <link rel="stylesheet" href="./directory-tree.css?v=6fe6fc8778"><link rel="stylesheet" href="./directory-shell.css?v=c3b464bfc3">
 </head>
 <body class="workspace"><a class="skip" href="#content">跳到主要内容</a><header class="ws-header"><a class="ws-brand" href="./workflows.html"><span class="brand-logo" data-glyph="flow"></span><strong>Helm</strong></a><nav aria-label="工作区导航"><a href="./agents.html">Agent</a><a href="./quality.html">质量工作台</a><a href="./workflows.html">工作流管理</a><a href="./logs.html">执行日志</a><a href="./mcp.html">MCP 工具</a><a href="./functions.html" aria-current="page">函数管理</a><a href="./knowledge.html">知识库</a><a href="./apis.html">API 管理</a></nav><button type="button" class="ws-icon theme-button" aria-label="切换主题"></button></header>
@@ -26,7 +26,7 @@
 <details id="versions"><summary>已发布版本</summary><div id="version-list"></div><pre id="version-detail" hidden></pre></details>
 </form></section></div></main>
 <dialog class="ws-dialog asset-debug-dialog" id="fn-test-dialog" aria-labelledby="fn-test-heading">
-<header class="dialog-heading"><div><h2 id="fn-test-heading">试算函数</h2><p id="fn-test-context" class="ws-muted"></p></div><p class="ws-muted">将用当前草稿和输入样例执行本地 Python 试算。不会写入外部系统或发布新版本。</p><button class="ws-secondary" type="button" data-return-editor>返回编辑</button></header>
+<header class="dialog-heading"><div><h2 id="fn-test-heading">试算函数</h2><p id="fn-test-context" class="ws-muted"></p></div><p id="fn-test-hint" class="ws-muted">将用当前草稿和输入样例执行本地 Python 试算。不会写入外部系统或发布新版本。</p><button class="ws-secondary" type="button" data-return-editor>返回编辑</button></header>
 <div class="asset-debug-body"><label>输入样例 · JSON<textarea id="sample" rows="6" spellcheck="false"></textarea></label>
 <button class="ws-primary" type="button" id="test-function">运行试算</button><p id="fn-test-status" role="status"></p><pre id="test-result" hidden></pre></div></dialog>
 <div class="ws-toast" id="ws-toast" role="status"></div></body></html>

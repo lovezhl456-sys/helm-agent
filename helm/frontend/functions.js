@@ -7,7 +7,7 @@
   const standard={type:"object",properties:{},required:[]};
   const baseDraft={name:"",code:"def main(inputs):\n    return {}",inputSchema:standard,outputSchema:standard};
   let selected=null, newId=crypto.randomUUID(), items=[], preview=null, dirty=false, busy=false;
-  let loadFailed=false;
+  let loadFailed=false,runtimeReady=false;
   let sampleEdited=false,appliedPrompt="";
   const parts=[["fn-name","函数名称"],["fn-code","Python 源码"],["input-schema","输入定义"],["output-schema","输出定义"]];
   let undo=null;
@@ -47,6 +47,9 @@
   const testWindow=connectAssetDebugDialog($("fn-test-dialog"),$("open-function-test"),$("fn-form"),$("sample"),()=>{
     const name=$("fn-name").value.trim()||"新建函数";
     $("fn-test-context").textContent=name+" · "+(dirty||!selected?"当前未保存草稿":"草稿修订 "+selected.revision);
+    $("fn-test-hint").textContent=runtimeReady
+      ?"将用当前草稿和输入样例执行本地 Python 试算。不会写入外部系统或发布新版本。"
+      :"Python 运行环境未就绪。可以查看和准备样例，恢复后请刷新页面再试算。";
     if(!sampleEdited){
       try{$("sample").value=pretty(example(jsonField("input-schema","输入定义")));}catch{$("sample").value="{}";}
     }
@@ -82,7 +85,8 @@
     $("fn-fields").disabled=locked||!access.can("edit",selected?.id);
     $("new-function").disabled=locked||!access.can("edit");
     $("generate").disabled=!access.can("debug");
-    for(const id of ["test-function","sample","open-function-test"])$(id).disabled=locked||!canTest;
+    for(const id of ["sample","open-function-test"])$(id).disabled=locked||!canTest;
+    $("test-function").disabled=locked||!canTest||!runtimeReady;
   }
   async function work(fn,onError=e=>status(e.message,true)){
     if(busy||denied)return;
@@ -142,7 +146,7 @@
     access.describe(selected?.id);
     $("editor-title").textContent=selected?.name||"新建函数";
     $("revision").textContent=selected?"草稿修订 "+selected.revision:"";
-    $("publish").disabled=!selected;
+    $("publish").disabled=!selected||!runtimeReady;
     renderVersions();list();showScope();
   }
   function edit(record){
@@ -237,7 +241,7 @@
     $("fn-list").replaceChildren();
     let env,health;
     try{
-      [env,health]=await Promise.all([request("/functions/runtime"),access.load()]);
+      [env,health]=await Promise.all([request("/functions/runtime?describe=true"),access.load()]);
       if(!health)throw Error("暂时无法核对函数权限，请重试。");
       paged=!!health.capabilities?.catalog;
       if(!paged)items=(await request("/functions")).items;
@@ -277,7 +281,8 @@
       await directory.initial();
     }
     else list();
-    $("runtime").textContent=(env.available?"":"运行环境未就绪 · ")+"Python "+env.python+" · pandas "+env.packages.pandas+" · NumPy "+env.packages.numpy+" · 限时 "+env.timeoutSeconds+" 秒";
+    runtimeReady=env.available===true;
+    $("runtime").textContent=(runtimeReady?"":"运行环境未就绪，当前仅可维护草稿。恢复后请刷新页面。")+"Python "+env.python+" · pandas "+env.packages.pandas+" · NumPy "+env.packages.numpy+" · 限时 "+env.timeoutSeconds+" 秒";
     for(const m of (health.models||[]).filter(m=>m.configured))$("fn-model").append(new Option(m.id,m.id));
     if(health.defaultModel)$("fn-model").value=health.defaultModel;
     if(!$("fn-model").value&&$("fn-model").options.length)$("fn-model").selectedIndex=0;

@@ -30,7 +30,21 @@ async function visit(browser,meta,width,height,colorScheme){
   p.on("console",e=>{if(e.type()==="error"&&!/Failed to load resource.*(503|net::ERR_FAILED)/.test(e.text()))errors.push(e.text());});
   try{
     const lib=await api("/knowledge-bases",{method:"POST",data:{name:"手册 "+key}});
-    await p.goto(root);await $("#new-agent").press("Enter");await focus("create-name");
+    // 页面已加载时，权限可能还未返回。先验证此时不能新建，再用同样的按键测试授权后的焦点。
+    let resumeHealth;
+    const healthGate=new Promise(resolve=>{resumeHealth=resolve;});
+    const holdHealth=async route=>{await healthGate;return route.fallback();};
+    await p.route(base+"/health",holdHealth);
+    try{
+      await p.goto(root);
+      assert.equal(await $("#new-agent").isDisabled(),true);
+      await $("#new-agent").press("Enter");
+      assert.equal(await $("#agent-create").isVisible(),false);
+    }finally{resumeHealth();}
+    await $("#new-agent:enabled").waitFor();
+    await p.unroute(base+"/health",holdHealth);
+    assert.equal(await $("#agent-create").isVisible(),false);
+    await $("#new-agent").press("Enter");await focus("create-name");
     let signal,release;
     const accepted=new Promise(done=>signal=done),delay=new Promise(done=>release=done);
     const hold=async route=>{

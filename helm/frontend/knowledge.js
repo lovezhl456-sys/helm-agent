@@ -460,7 +460,7 @@
           target.focus({preventScroll:true});
           if(row&&target===row)row.scrollIntoView({block:"nearest"});
         }
-        if (lastSearch) void runSearch(lastSearch,returnChunk);
+        if (lastSearch) void runSearch(lastSearch,{returnChunk,refresh:true});
       } catch(e){$("dialog-error").textContent=e.message;}
     })();
     try { await saving; } finally { btn.disabled=false; saving=null; if(!$("kb-dialog").dataset.submitted)$("dialog-fields").inert=false; }
@@ -564,12 +564,13 @@
     $("chunk-panel").hidden=search; $("search-panel").hidden=!search;
   }
   $("chunks-tab").onclick=()=>tab(false);$("search-tab").onclick=()=>tab(true);
-  async function runSearch(payload,returnChunk) {
+  async function runSearch(payload,{returnChunk,refresh=false}={}) {
     if(!access.can("debug",current?.id))return;
     const token=++searchVersion, libraryId=current.id;
     lastSearch=payload;
     const button=$("search-panel").querySelector("button");
-    button.disabled=true;$("hits").textContent="正在计算本机语义向量与关键词得分…";
+    // 保存后自动重查时保留原生表单的回车提交，新问题用 searchVersion 接管结果。
+    button.disabled=!refresh;$("hits").textContent="正在计算本机语义向量与关键词得分…";
     try {
       const result=await api("/"+libraryId+"/search","POST",payload);
       if(token!==searchVersion || current?.id!==libraryId)return;
@@ -602,7 +603,7 @@
       });
     } catch(e){if(token===searchVersion)$("hits").textContent=e.message;}
     finally{if(token===searchVersion)button.disabled=false;}
-    if(returnChunk && document.activeElement===$("hits")) {
+    if(token===searchVersion && returnChunk && document.activeElement===$("hits")) {
       const source=$("hits").querySelector('[data-chunk-id="'+CSS.escape(returnChunk)+'"]');
       (source || button).focus({preventScroll:true});
     }

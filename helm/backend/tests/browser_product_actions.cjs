@@ -108,6 +108,15 @@ async function generated(page, base) {
   const $ = selector => page.locator(selector);
   await page.goto(base+"functions.html");
   await modal(page, "#open-function-test");
+  const details=await page.request.get(new URL("/api/model-ui/v1/functions/runtime?describe=true",base).href);
+  assert.equal(details.status(),200);
+  const {available}=await details.json();
+  assert.equal(await $("#test-function").isEnabled(),available);
+  if(!available){
+    assert.match(await $("#runtime").innerText(),/运行环境未就绪/);
+    assert.match(await $("#fn-test-hint").innerText(),/恢复后/);
+    assert(await $("#publish").isDisabled());
+  }
   await $("#new-function").click();
   await $("#generate-panel summary").click();
   const schema = {type:"object", properties:{n:{type:"integer"}}};
