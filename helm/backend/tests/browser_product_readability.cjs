@@ -156,6 +156,14 @@ async function zoom(p,m,width,scale,index){
   const dialog=$("#workflow-dialog");
   const before=()=>p.evaluate(()=>[scrollY,document.body.scrollTop,document.querySelector("#workflow-list").scrollTop]);
   const background=await before(),r=await dialog.boundingBox();
+  // 即使滚轮落在遮罩上，或者弹层内容不足以滚动，背景也必须保持位置。
+  assert(await dialog.evaluate(()=>[document.documentElement,document.body].every(el=>getComputedStyle(el).overflowY==="hidden")));
+  await p.mouse.move(6,6);
+  for(const delta of [540,-540]){
+    await p.mouse.wheel(0,delta);
+    await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+    assert.deepEqual(await before(),background);
+  }
   await p.mouse.move(r.x+r.width/2,r.y+r.height/2);
   for(const delta of [540,-540]){
     await p.mouse.wheel(0,delta);await p.mouse.wheel(0,delta);

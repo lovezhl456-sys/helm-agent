@@ -153,3 +153,7 @@
  .wf-detail .flow-card-bottom{min-height:54px}
  .wf-detail .flow-meta{margin:10px 0}
 }
+
+/* 放大后目录页可纵向滚动。弹窗和遮罩都要阻止滚轮传给背后的目录。 */
+html:has(#workflow-dialog:modal),
+body.workspace:has(#workflow-dialog:modal){overflow:hidden}
