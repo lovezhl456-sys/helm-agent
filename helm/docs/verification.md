@@ -72,3 +72,13 @@ python3 -B tests/browser_execution_journey.py --check
 ~~~sh
 python3 -B helm/backend/tests/phase1_upgrade.py --mysql --baseline /path/to/legacy-service.jar
 ~~~
+
+## 工具调用兼容与模型配置
+
+在已构建 JAR 的仓库中，运行 `python3 -B helm/deploy/verify.py full --job implementation --built`。该作业包括模型配置、回环协议、权限、取消和运行恢复。桌面交互单独执行 `python3 -B helm/backend/tests/model_settings.py --browser`，需要已有的 Playwright 与 Chromium。均不需要真实模型凭据。
+
+[工具兼容组件](../backend/src/main/java/dev/toolcall/compat/ToolCallStream.java)以独立仓库的固定源码快照纳入构建。锁文件记录 Maven 坐标与逐文件摘要，正式构建不依赖未发布的自定义制品或相邻目录。不要在快照里另改一份解析逻辑。
+
+- 核对快照执行 `python3 -B helm/deploy/toolcall-source.py`。
+- 升级时先在独立仓库 `tool-call-compat` 运行 `mvn test`，再回到 Helm 仓执行 `python3 -B helm/deploy/toolcall-source.py --sync /path/to/tool-call-compat`。核对差异、锁文件和镜像白名单，再构建项目执行回归。
+- [Helm 模型适配器](../backend/src/main/java/local/modelui/ModelToolAdapter.java)负责选择协议与错误映射。[MCP 执行器](../backend/src/main/java/local/modelui/McpExecution.java)在任何业务请求派发前校验整批调用。没有必要用真实写操作来测试恢复逻辑。

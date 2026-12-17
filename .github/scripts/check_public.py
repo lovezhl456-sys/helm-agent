@@ -45,9 +45,11 @@ def problems(name, data):
             config = json.loads(data)
             providers = config["providers"]
             if (not isinstance(providers, dict) or not providers or set(config) != {"providers", "default_model"}
-                    or any(set(item) - {"api_key", "base_url", "proxy_url", "models", "json_mode"}
+                    or any(set(item) - {"api_key", "base_url", "proxy_url", "models", "json_mode", "stream_tools"}
+                           or not isinstance(item.get("stream_tools", False), bool)
                            or item.get("api_key") != "" or item.get("proxy_url") is not None
-                           or item["base_url"] not in ("https://api.deepseek.com", "https://api.openai.com/v1")
+                           or item["base_url"] not in ("https://api.deepseek.com", "https://api.openai.com/v1",
+                                                       "https://dashscope.aliyuncs.com/compatible-mode/v1")
                            for item in providers.values())):
                 yield "模型样例只允许公开服务地址、空密钥与空代理"
         except (TypeError, AttributeError, ValueError, KeyError):

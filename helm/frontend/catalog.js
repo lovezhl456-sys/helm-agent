@@ -254,7 +254,7 @@
         fields.mcpTools=refs.slice();
       }
       if(Object.hasOwn(config,"modelId")){
-        if(typeof config.modelId!=="string"||!/^(openai|deepseek|legacy)\/[A-Za-z0-9._:-]{1,128}$/.test(config.modelId))throw Error("模型编号无效。");
+        if(typeof config.modelId!=="string"||!/^(openai|deepseek|qwen|legacy)\/[A-Za-z0-9._:-]{1,128}$/.test(config.modelId))throw Error("模型编号无效。");
         fields.modelId=config.modelId;
       }
       if(Object.hasOwn(config,"reasoningEffort")){

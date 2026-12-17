@@ -32,7 +32,7 @@ public final class GraphOps {
     private static final Set<String> PROTOTYPE_KEYS = Set.of("constructor", "prototype");
     private static final Set<String> GENERAL_PARALLEL_TYPES = Set.of("flowInput", "flowOutput", "flowReturn",
             "llm", "text", "prompt", "branch", "classify", "merge", "variable");
-    private static final Pattern MODEL_ID = Pattern.compile("(?:openai|deepseek|legacy)/[A-Za-z0-9._:-]{1,128}");
+    private static final Pattern MODEL_ID = Pattern.compile("(?:openai|deepseek|qwen|legacy)/[A-Za-z0-9._:-]{1,128}");
     private static final Pattern TOOL_NAME = Pattern.compile("[A-Za-z0-9_.-]{1,128}");
     private static final String UUID_HYPHEN = "[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}";
     private static final Pattern UUID_REF = Pattern.compile("(?:[0-9a-fA-F]{32}|" + UUID_HYPHEN

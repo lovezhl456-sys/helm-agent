@@ -884,7 +884,7 @@
     const changes=action=>mutate(draft=>action(draft.nodes.find(n=>n.id===node.id).config));
     const options=[["","服务端默认"+(defaultModel?" · "+defaultModel:"")]];
     for(const m of modelProfiles){
-      const name=({openai:"OpenAI",deepseek:"DeepSeek"})[m.provider]||m.provider;
+      const name=({openai:"OpenAI",deepseek:"DeepSeek",qwen:"Qwen"})[m.provider]||m.provider;
       options.push([m.id,name+" · "+m.model+(m.configured?"":"（待配置密钥）")]);
     }
     if(cfg.modelId&&!profile)options.push([cfg.modelId,cfg.modelId+"（当前目录未提供）"]);

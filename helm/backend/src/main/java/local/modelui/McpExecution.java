@@ -1,6 +1,8 @@
 package local.modelui;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import dev.toolcall.compat.ArgumentChecks;
+import dev.toolcall.compat.ToolCallStream;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -22,9 +24,11 @@ final class McpExecution {
             McpRegistry.Tool tool=selected.stream().filter(t->"function".equals(call.path("type").textValue()) && t.alias().equals(call.path("function").path("name").textValue())).findFirst()
                 .orElseThrow(()->new ApiError(422,"MCP_NOT_SELECTED","模型请求了当前节点未选择的工具。"));
             JsonNode args;
-            try{args=J.M.readTree(call.path("function").path("arguments").asText(""));}
-            catch(java.io.IOException invalid){throw new ApiError(422,"MCP_ARGUMENTS","工具参数不是 JSON。");}
-            if(args==null || args.isMissingNode() || !args.isObject())throw new ApiError(422,"MCP_ARGUMENTS","工具参数必须是 JSON 对象。");
+            try {
+                args=ArgumentChecks.validate(call.path("function").path("arguments").asText(""),tool.definition().path("inputSchema"));
+            } catch(ToolCallStream.Failure invalid) {
+                throw new ApiError(422,"MCP_ARGUMENTS","工具参数不是完整对象，或不符合所选工具的输入约束。");
+            }
             GraphOps.recordLimit(args);validated.add(new Call(id,tool,args));
         }
         return validated;
@@ -66,12 +70,29 @@ final class McpExecution {
         Set<String> seen=new HashSet<>();
         ObjectNode body=prepared.body().deepCopy(),receipt=ProvidersModel.emptyReceipt();
         try {
+            ModelToolAdapter.Review review=null;
             for(int round=0;round<=4;round++){
                 if(cancelled.getAsBoolean())throw new CancellationException();
                 try(var attempt=QualityTrace.begin("llm",prepared.model(),body,round+1)){
                 var reply=model.call(prepared.binding(),body,GraphOps.field(node,"format"),cancelled);receipt=reply.receipt();
                 var local=J.obj("text",reply.text(),"message",reply.toolMessage(),"receipt",receipt);
+                if(review!=null){
+                    try { review.check(reply); }
+                    catch(ApiError mismatch){
+                        receipt.putNull("responseText");
+                        attempt.finish(null,mismatch);
+                        throw mismatch;
+                    }
+                    review=null;
+                }
                 attempt.finish(local,reply.error());
+                if(round==0 && prepared.binding().verifyTextTools && reply.error() instanceof ModelToolAdapter.Review candidate){
+                    candidate.prepare(body,prepared.tools());
+                    review=candidate;
+                    registry.log(run,nodeId,"model.continued",J.obj("round",2,"reason","toolRecheck",
+                            "previousCompletionId",receipt.path("completionId"),"previousUsage",receipt.path("usage")));
+                    continue;
+                }
                 if(reply.error()!=null)return new Providers.Outcome(null,receipt,reply.error());
                 JsonNode message=reply.toolMessage();
                 if(message==null)return new Providers.Outcome(reply.text(),receipt,null);

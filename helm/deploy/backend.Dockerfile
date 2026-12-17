@@ -1,5 +1,5 @@
-ARG MAVEN_IMAGE=maven:3.9-eclipse-temurin-17
-ARG JRE_IMAGE=eclipse-temurin:17-jre-jammy
+ARG MAVEN_IMAGE=maven:3.9-eclipse-temurin-21
+ARG JRE_IMAGE=eclipse-temurin:21-jre-jammy
 ARG PYTHON_IMAGE=python:3.12.13-slim-bookworm
 ARG PYTHON_BUILD_IMAGE=python:3.12.13-bookworm
 FROM ${MAVEN_IMAGE} AS tools

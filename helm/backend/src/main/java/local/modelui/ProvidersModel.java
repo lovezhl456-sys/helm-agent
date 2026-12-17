@@ -108,18 +108,22 @@ final class ProvidersModel {
                         };
                         throw err.upstream(status);
                     }
+                    if(body.has("tools")){
+                        var value=ModelToolAdapter.read(input,ProvidersHttp.header(headers,"Content-Type"),body,responses,receipt);
+                        return parse(responses?OpenAiResponses.adapt(value,receipt):value,format,true,receipt);
+                    }
                     byte[] bytes=input.readNBytes(1024*1024+1);
                     if(bytes.length>1024*1024)throw new ApiError(422,"DATA_LIMIT","提供方响应超过 1 MiB。");
                     JsonNode value;
                     try{value=J.M.readTree(bytes);}catch(IOException malformed){throw invalid();}
                     if(value==null || !value.isObject())throw invalid();
-                    return parse(responses?OpenAiResponses.adapt(value,receipt):value,format,body.has("tools"),receipt);
+                    return parse(value,format,false,receipt);
                 });
         }catch(CancellationException aborted){throw aborted;}
         catch(ApiError error){return new Reply(receipt,null,null,error);}
         catch(IOException | IllegalArgumentException error){return new Reply(receipt,null,null,unknown());}
     }
-    private static Reply parse(JsonNode value,String format,boolean tools,ObjectNode receipt){
+    static void metadata(JsonNode value,ObjectNode receipt){
         receipt.put("returnedModel",value.path("model").textValue());
         receipt.put("completionId",value.path("id").textValue());
         receipt.put("serviceTier",value.path("service_tier").textValue());
@@ -128,6 +132,11 @@ final class ProvidersModel {
         receipt.put("finishReason",reason);
         JsonNode u=value.path("usage");
         if(u.isObject())receipt.set("usage",J.obj("inputTokens",count(u.path("prompt_tokens")),"outputTokens",count(u.path("completion_tokens")),"totalTokens",count(u.path("total_tokens"))));
+    }
+    private static Reply parse(JsonNode value,String format,boolean tools,ObjectNode receipt){
+        metadata(value,receipt);
+        JsonNode c=value.path("choices").path(0);
+        String reason=c.path("finish_reason").textValue();
         if(reason==null)throw invalid();
         JsonNode message=c.path("message");
         if("tool_calls".equals(reason) && tools && "assistant".equals(message.path("role").textValue()) && message.path("tool_calls").isArray() && !message.path("tool_calls").isEmpty())

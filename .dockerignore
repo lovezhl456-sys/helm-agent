@@ -7,6 +7,7 @@
 !helm/frontend/examples/orders/A1024.json
 !helm/backend/pom.xml
 !helm/backend/src/main/java/local/modelui/*.java
+!helm/backend/src/main/java/dev/toolcall/compat/*.java
 !helm/backend/src/nodes/fixtures.json
 !helm/backend/src/nodes/agent-template.json
 !helm/backend/src/nodes/general-*.json

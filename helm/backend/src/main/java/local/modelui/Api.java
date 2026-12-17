@@ -30,8 +30,13 @@ class Api {
         if(request.getContentLengthLong()>limit)throw new ApiError(413,"LIMIT_EXCEEDED","请求体超过限制。");
         byte[] raw=request.getInputStream().readNBytes(limit+1);
         if(raw.length>limit)throw new ApiError(413,"LIMIT_EXCEEDED","请求体超过限制。");
-        try{JsonNode n=J.M.readTree(raw);if(n==null||n.isMissingNode())throw new IOException();
-            TeamAccess.validateBody(request.getRequestURI().substring(Application.PREFIX.length()),n);return n;}
+        try{
+            String route=request.getRequestURI().substring(Application.PREFIX.length());
+            JsonNode n=route.equals("/model-settings")
+                    ?J.M.readerFor(JsonNode.class).with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY).readValue(raw)
+                    :J.M.readTree(raw);
+            if(n==null||n.isMissingNode())throw new IOException();
+            TeamAccess.validateBody(route,n);return n;}
         catch(IOException e){throw ApiError.invalid("请求须为有效 JSON。");}
     }
     static ResponseEntity<byte[]> json(int status,JsonNode value){
@@ -45,11 +50,16 @@ class Api {
         return b.body(J.json(J.obj("error",e.data())).getBytes(StandardCharsets.UTF_8));
     }
     @GetMapping("/model-capabilities") ResponseEntity<byte[]> outputModes(){return ok(ProvidersConfig.load(db.dir).outputModes());}
+    @GetMapping("/model-settings") ResponseEntity<byte[]> modelSettings(){return ok(ModelSettings.read(db));}
+    @PutMapping("/model-settings") ResponseEntity<byte[]> saveModelSettings(HttpServletRequest r)throws IOException {
+        return ok(ModelSettings.update(db,body(r)));
+    }
     @GetMapping("/health") ResponseEntity<byte[]> health(){
         boolean ready;
         try { ready=db.ready(); } catch(ApiError unavailable){ready=false;}
         var h=providers.health();h.put("database",db.engine()).put("readReady",ready).put("writeReady",ready&&!db.verifying()&&!db.draining());h.withObjectProperty("capabilities").put("team",TeamAccess.current()!=null);h.withObjectProperty("capabilities").put("catalog",true).put("preflight",true).put("resourceImpact",true);h.put("status",ready?"ready":"unavailable");h.put("apiVersion","v1");h.put("engineVersion","v1.0");h.put("implementation","java-spring-boot");
         h.withObjectProperty("capabilities").put("operations",TeamAccess.allowed("manage",null,null));
+        h.withObjectProperty("capabilities").put("modelSettings",TeamAccess.allowed("manage","models",null));
         if(!ready&&db.draining()&&db.engine().equals("mysql"))h.put("code","MYSQL_FENCE_LOST");
         return json(ready?200:503,h);
     }

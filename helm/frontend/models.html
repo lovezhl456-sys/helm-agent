@@ -5,23 +5,71 @@
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("model-ui-theme")||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light")}catch{}</script>
 <link rel="stylesheet" href="./styles.css?v=95f4bce4f1"><link rel="stylesheet" href="./workspace.css?v=03e853d52c">
 <link rel="stylesheet" href="./helm-nav.css?v=235d202071"><link rel="stylesheet" href="./resource-impact.css?v=bb3b4a17b3">
+<link rel="stylesheet" href="./models.css?v=26d6e7f652">
 <script defer src="./catalog.js?v=010"></script><script defer src="./backend-client.js?v=2881feb0a5"></script>
-<script defer src="./workspace.js?v=1155b436e0"></script><script defer src="./helm-nav.js?v=73dcc1b87f"></script><script defer src="./resource-impact.js?v=c4a318b1ad"></script><script defer src="./models.js?v=74c7bfcf37"></script>
+<script defer src="./workspace.js?v=1155b436e0"></script><script defer src="./helm-nav.js?v=73dcc1b87f"></script><script defer src="./resource-impact.js?v=c4a318b1ad"></script><script defer src="./models.js?v=945ed30c73"></script>
 <script defer src="./dialog-focus.js?v=f4abbffca2"></script>
 </head><body class="workspace"><a class="skip" href="#content">跳到模型列表</a>
 <header class="ws-header"><a class="ws-brand" href="./workflows.html"><span class="brand-logo" data-glyph="flow"></span><strong>Helm</strong></a>
 <nav aria-label="工作区导航"><a href="./workflows.html">工作流管理</a></nav><button type="button" class="ws-icon theme-button" aria-label="切换主题"></button></header>
 <main class="ws-main" id="content">
-  <div class="page-title"><div><h1>模型配置</h1><p>模型密钥和代理由服务端配置管理。在大模型节点选择模型、推理强度和 Fast 模式。</p></div>
+  <div class="page-title"><div><h1>模型配置</h1><p>同一服务商的模型共用一把密钥。保存配置不会发起模型调用。</p></div>
   <button type="button" class="ws-secondary" id="model-refresh">重新读取</button></div>
+  <p id="model-notice" role="status" hidden></p>
+  <section class="panel-surface" id="model-providers" aria-label="服务商接入" hidden></section>
   <section class="panel-surface ri-models">
-    <div class="surface-bar"><h2>服务端模型</h2><label class="ws-search"><span data-glyph="search"></span><input type="search" id="model-search" placeholder="按服务商或模型名称搜索" aria-label="搜索模型"></label></div>
+    <div class="surface-bar"><h2>服务端模型</h2><label class="ws-search"><span data-glyph="search"></span><input type="search" id="model-search" placeholder="按服务商或模型名称搜索" aria-label="搜索模型" autocomplete="off"></label></div>
     <div id="model-info" role="status" class="ws-muted"></div><div id="model-rows"></div>
   </section>
   <section class="panel-surface ri-helper">
-    <h2>更换或停用模型</h2>
-    <p>先查看模型的验证记录与引用，逐一迁移受影响的节点，并为相关 Agent 创建回归任务。已登记的发布版本保留原模型身份，服务端更换端点后可能需要重新验证。</p>
-    <p>由服务管理员编辑服务端数据目录的 <code>model.json</code>，保存后点击「重新读取」。密钥只保存在服务端。配置可用性不代表供应方已完成一次真实调用。</p>
+    <h2>验证与更换模型</h2>
+    <p>已配置的密钥仍需通过实际调用验证。移除模型或清除密钥前，请先查看「验证与引用」，迁移相关节点并为受影响的 Agent 做回归测试。</p>
     <a class="ws-link" href="./templates.html">到场景模板中心选择样例验证</a>
   </section>
-</main></body></html>
+</main>
+<dialog class="ws-dialog" id="model-editor" aria-labelledby="model-title" aria-describedby="model-host">
+  <form id="model-form" method="dialog" autocomplete="off" novalidate>
+    <header>
+      <h2 id="model-title"></h2>
+      <p id="model-host"></p>
+    </header>
+    <fieldset id="model-fields">
+      <div class="model-group">
+        <label for="model-names">模型 ID</label>
+        <span id="model-names-hint">每行一个，填写服务商提供的 ID，省略服务商前缀。</span>
+        <textarea id="model-names" rows="4" autofocus spellcheck="false" autocomplete="off" aria-describedby="model-names-hint"></textarea>
+      </div>
+      <div class="model-group">
+        <label for="model-default">全局默认模型</label>
+        <select id="model-default"></select>
+      </div>
+      <div class="model-group">
+        <label for="model-key-action">API Key</label>
+        <select id="model-key-action" aria-describedby="model-key-hint"></select>
+        <input type="password" id="model-key" aria-label="新 API Key" placeholder="粘贴密钥" aria-describedby="model-key-hint" autocomplete="new-password" spellcheck="false" disabled hidden>
+        <span id="model-key-hint"></span>
+      </div>
+      <div class="model-options">
+        <label class="model-check"><input type="checkbox" id="model-stream">带工具的请求使用流式响应（SSE）</label>
+        <div id="model-verify-option" hidden>
+          <label class="model-check"><input type="checkbox" id="model-verify" aria-describedby="model-verify-hint">让模型复核正文中的工具调用</label>
+          <p id="model-verify-hint">首轮仅从正文识别出完整工具候选时，最多再请求模型一次，可能计费。原生调用的工具名和参数与候选一致才继续，否则停止。</p>
+        </div>
+      </div>
+      <div id="model-risk" hidden>
+        <p id="model-risk-text"></p>
+        <label class="model-check"><input type="checkbox" id="model-confirm">已核对受影响的工作流，确认更改</label>
+      </div>
+    </fieldset>
+    <footer>
+      <p class="ws-field-error" id="model-error" role="alert"></p>
+      <div class="dialog-actions">
+        <button type="button" class="ws-secondary" id="model-cancel">取消</button>
+        <button type="button" class="ws-secondary" id="model-reload" hidden>放弃修改并重新读取</button>
+        <button type="submit" class="ws-primary" id="model-save">保存配置</button>
+      </div>
+    </footer>
+  </form>
+</dialog>
+<div id="ws-toast" class="ws-toast" role="status"></div>
+</body></html>

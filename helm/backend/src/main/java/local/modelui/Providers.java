@@ -52,6 +52,11 @@ public final class Providers {
             GraphOps.recordLimit(req.body());
         }
         ObjectNode body=cfg.fast()&&!tools.isEmpty()?OpenAiResponses.body(req.body()):req.body();
+        if(!tools.isEmpty() && cfg.streamTools){
+            body.put("stream",true);
+            if(!body.has("input"))body.set("stream_options",J.obj("include_usage",true));
+            GraphOps.recordLimit(body);
+        }
         return new Prepared(cfg.provider,cfg.name,body,req.rendered(),cfg,tools);
     }
 

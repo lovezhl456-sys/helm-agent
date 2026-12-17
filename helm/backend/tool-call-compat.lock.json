@@ -1,0 +1,14 @@
+{
+  "artifact": "dev.toolcall:tool-call-compat:0.1.0",
+  "files": {
+    "ArgumentChecks.java": "2be3dc4f0b1c3678faca819d87516dc6164384c65ba844c50c5747866171b7f2",
+    "Capture.java": "678dbd7173946fff62abc74290cf25543180f7a60ec6096a2202c37b0f346576",
+    "ChatFrames.java": "03e2c335709896862fcf3bb7d137f8dfeaf12c8bb7b1ea2c2dabbe864f587284",
+    "ContentFilter.java": "029a858b64ed4013e21dda76090cb3955413afaa1d7d63cf712eb19cb55b657d",
+    "Json.java": "e433a458e2193b8167f26f853edbc9b29792cb4c78c2ae900898d34f73ec676e",
+    "ResponseFrames.java": "6af098c699b48f0231f0b43487ed8af38ced2512491885e32b78eff6c8a1df62",
+    "Sse.java": "c921400cf048a7e22b11d6bb304bd84758de25081f1d6fb9f3757e934fe74d9d",
+    "ToolCallStream.java": "2fd5b26c917379c161d7e6f21bb96ccfda46ff73d41f88854c73d3174adfb5dd",
+    "XmlCapture.java": "abf6adfb56645600aba9b78947d0bad9b7ee972ee9197e4eb74c9bce6c16bdf9"
+  }
+}

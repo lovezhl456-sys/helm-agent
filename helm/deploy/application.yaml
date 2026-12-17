@@ -45,8 +45,8 @@ services:
       dockerfile: helm/deploy/backend.Dockerfile
       args:
         HELM_REVISION: "${HELM_REVISION:-development}"
-        MAVEN_IMAGE: ${HELM_MAVEN_IMAGE:-maven:3.9-eclipse-temurin-17}
-        JRE_IMAGE: ${HELM_JRE_IMAGE:-eclipse-temurin:17-jre-jammy}
+        MAVEN_IMAGE: ${HELM_MAVEN_IMAGE:-maven:3.9-eclipse-temurin-21}
+        JRE_IMAGE: ${HELM_JRE_IMAGE:-eclipse-temurin:21-jre-jammy}
         PYTHON_IMAGE: ${HELM_PYTHON_IMAGE:-python:3.12.13-slim-bookworm}
         PYTHON_BUILD_IMAGE: ${HELM_PYTHON_BUILD_IMAGE:-python:3.12.13-bookworm}
     environment:
@@ -70,6 +70,7 @@ services:
       MODEL_UI_MYSQL_CONFIG: /run/secrets/mysql.json
       MODEL_UI_VAULT_KEY_FILE: /run/secrets/vault.key
       MODEL_UI_MODEL_FILE: /run/secrets/model.json
+      MODEL_UI_EDITABLE_MODELS: "${HELM_EDITABLE_MODELS:-0}"
       MODEL_UI_QUALITY_SOURCES_FILE: /run/secrets/sources.json
       MODEL_UI_MCP_TRIALS: "${HELM_MCP_TRIALS:-}"
       MODEL_UI_ALLOWED_ORIGINS: "${HELM_ALLOWED_ORIGINS:-}"

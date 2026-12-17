@@ -1,0 +1,103 @@
+package local.modelui;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import dev.toolcall.compat.ToolCallStream;
+import dev.toolcall.compat.ArgumentChecks;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
+import java.util.List;
+
+/** 传输由 ProvidersHttp 管理，工具定义、授权、派发和回填仍属 Helm。 */
+final class ModelToolAdapter {
+    private ModelToolAdapter() {}
+
+    static final class Review extends ApiError {
+        final transient List<ToolCallStream.Candidate> candidates;
+        Review(List<ToolCallStream.Candidate> candidates) {
+            super(422, "MODEL_TOOL_CANDIDATE", "模型只在正文中给出了工具调用。未执行，请核对模型与工具配置。");
+            this.candidates=candidates;
+            detail("candidateCount",J.tree(candidates.size()));
+        }
+
+        void prepare(ObjectNode body, List<McpRegistry.Tool> tools) {
+            if(candidates.size()>8)throw new ApiError(422,"MCP_LIMIT","正文中的工具候选过多。");
+            for(var candidate:candidates){
+                var tool=tools.stream().filter(t -> candidate.name().equals(t.alias())).findFirst()
+                        .orElseThrow(() -> new ApiError(422,"MCP_NOT_SELECTED","候选工具未被选中。"));
+                try {
+                    ArgumentChecks.validate(candidate.arguments(),tool.definition().path("inputSchema"));
+                } catch(ToolCallStream.Failure invalid) {
+                    throw new ApiError(422,"MCP_ARGUMENTS","候选参数不符合所选工具的输入约束。");
+                }
+            }
+            // 只补协议约束，不将异常正文、候选函数名或参数喂回模型，也不伪造工具结果。
+            var first=body.path(body.has("input")?"input":"messages").path(0);
+            if(!(first instanceof ObjectNode system) || !"system".equals(first.path("role").textValue())
+                    || !first.path("content").isTextual())throw discrepancy();
+            system.put("content",first.path("content").textValue()+
+                    "\n如本次用户请求确实需要使用工具，请只用接口提供的原生函数调用。不要在正文中书写工具指令；不需要工具时正常回答。");
+            GraphOps.recordLimit(body);
+        }
+
+        void check(ProvidersModel.Reply reply) {
+            if(reply.error()!=null && !(reply.error() instanceof Review))throw reply.error();
+            var message=reply.toolMessage();
+            if(message==null)throw discrepancy();
+            var calls=new java.util.ArrayList<ToolCallStream.Call>();
+            for(var call:message.path("tool_calls")){
+                var f=call.path("function");
+                calls.add(new ToolCallStream.Call(call.path("id").asText(),f.path("name").asText(),f.path("arguments").asText()));
+            }
+            if(!ToolCallStream.matches(candidates,calls))throw discrepancy();
+        }
+
+        private static ApiError discrepancy(){
+            return new ApiError(422,"MODEL_TOOL_PROTOCOL","独立复核未返回一致的原生工具调用，未派发工具。");
+        }
+    }
+
+    static JsonNode read(InputStream input, String media, ObjectNode body, boolean responses,
+                         ObjectNode receipt) throws IOException {
+        var names = new HashSet<String>();
+        for (var def : body.path("tools"))
+            names.add((responses ? def : def.path("function")).path("name").asText());
+        var protocol = responses ? ToolCallStream.Protocol.RESPONSES : ToolCallStream.Protocol.CHAT;
+        // 工作流只提交整轮结果，不能将尚未终结的增量记为成功。
+        var adapter = new ToolCallStream(protocol, names, ignored -> {});
+        boolean sse = media != null && "text/event-stream".equalsIgnoreCase(media.split(";", 2)[0].strip());
+        try {
+            var result = sse ? adapter.readSse(input) : adapter.readJson(readBody(input));
+            if (!result.notices().isEmpty()) receipt.set("toolNotices", J.tree(result.notices()));
+            var value=J.M.readTree(result.responseJson());
+            if (result.kind() == ToolCallStream.Kind.REVIEW) {
+                ProvidersModel.metadata(responses ? OpenAiResponses.adapt(value,receipt) : value,receipt);
+                throw new Review(result.candidates());
+            }
+            return value;
+        } catch (ToolCallStream.Failure failure) {
+            ApiError error = switch (failure.code()) {
+                case BAD_ID -> new ApiError(422,"MCP_CALL_INVALID","模型返回空或重复的工具调用编号。");
+                case BAD_ARGUMENTS -> new ApiError(422,"MCP_ARGUMENTS","模型工具参数必须是无重复字段的完整 JSON 对象。");
+                case UNLISTED_TOOL -> new ApiError(422,"MCP_NOT_SELECTED","模型请求了当前节点未选择的工具。");
+                case REFUSAL -> new ApiError(422,"MODEL_REFUSAL","模型拒绝了本轮请求。");
+                case FINISH_REASON -> new ApiError(422,"MODEL_FINISH_REASON","模型未正常完成本轮输出。");
+                case LIMIT -> new ApiError(422,"DATA_LIMIT","工具响应超过大小、调用数或嵌套限制。");
+                default -> new ApiError(422,"MODEL_TOOL_PROTOCOL","工具响应不完整或存在冲突，本轮未派发工具。");
+            };
+            throw error.detail("toolProtocol", J.tree(failure.code().name()));
+        } catch (CharacterCodingException invalid) {
+            throw new ApiError(422,"MODEL_TOOL_PROTOCOL","模型未返回有效 UTF-8。");
+        }
+    }
+
+    private static String readBody(InputStream input) throws IOException {
+        byte[] raw = input.readNBytes(1024 * 1024 + 1);
+        if (raw.length > 1024 * 1024) throw new ApiError(422,"DATA_LIMIT","提供方响应超过 1 MiB。");
+        return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(raw)).toString();
+    }
+}

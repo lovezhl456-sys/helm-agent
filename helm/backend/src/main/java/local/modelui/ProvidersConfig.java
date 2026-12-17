@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 final class ProvidersConfig {
+    static final List<String> PROVIDERS = List.of("deepseek", "qwen", "openai");
     static final List<String> DEEPSEEK_EFFORTS = List.of("none", "low", "high", "max");
     static final List<String> OPENAI_EFFORTS = List.of("low", "medium", "high", "xhigh", "max");
     private final Map<String, Model> models = new TreeMap<>();
@@ -38,15 +39,20 @@ final class ProvidersConfig {
         final URI proxy;
         final String key;
         final boolean jsonMode;
+        final boolean streamTools;
+        final boolean verifyTextTools;
 
-        Model(String provider, String name, URI endpoint, URI proxy, String key, boolean jsonMode) {
+        Model(String provider, String name, URI endpoint, URI proxy, String key, boolean jsonMode,
+              boolean streamTools, boolean verifyTextTools) {
             this.provider = provider;
             this.name = name;
             this.endpoint = endpoint;
             this.proxy = proxy;
             // 只注入了环境密钥而未替换公开模板中的模型名称时，仍按未配置处理。
-            this.key = name.equals("your-" + provider + "-model") ? "" : key.strip();
+            this.key = placeholder(provider,name) ? "" : key.strip();
             this.jsonMode = jsonMode;
+            this.streamTools = streamTools;
+            this.verifyTextTools = verifyTextTools;
         }
 
         boolean supportsNativeSchema() {
@@ -67,6 +73,9 @@ final class ProvidersConfig {
         String fingerprint() {
             String identity = provider + "\n" + name + "\n" + endpoint.toASCIIString() + "\n" + jsonMode;
             if (proxy != null) identity += "\n" + proxy.getScheme() + "://" + proxy.getHost() + ":" + port(proxy);
+            // 旧运行的指纹保持不变，启用工具流后旧快照不能静默改走新协议。
+            if (streamTools) identity += "\nstream_tools";
+            if (verifyTextTools) identity += "\nverify_text_tools";
             try {
                 return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(identity.getBytes(StandardCharsets.UTF_8)));
             } catch (NoSuchAlgorithmException impossible) {
@@ -112,7 +121,7 @@ final class ProvidersConfig {
             + (u.getRawQuery() == null ? "" : "?" + u.getRawQuery());
     }
 
-    private static URI endpoint(String base) {
+    static URI endpoint(String base) {
         String msg = "模型基址须为无认证信息和查询参数的 HTTPS 地址。";
         URI u = uri(base, msg);
         boolean fixture = "1".equals(System.getenv("MODEL_UI_ACCEPTANCE_PROBES")) && "http".equalsIgnoreCase(u.getScheme()) && loopback(u.getHost());
@@ -135,23 +144,36 @@ final class ProvidersConfig {
         return u;
     }
 
-    private static JsonNode configFile(Path directory) {
-        String mounted=System.getenv("MODEL_UI_MODEL_FILE");
-        if(mounted!=null&&!mounted.isBlank()){
-            try{return RuntimePolicy.mountedJson(mounted);}
-            catch(IOException|InvalidPathException e){throw ApiError.invalid("挂载的模型配置不可用，请检查文件、权限和 JSON。");}
-        }
+    static boolean mounted() {
+        return !System.getenv().getOrDefault("MODEL_UI_MODEL_FILE","").isBlank();
+    }
+    static boolean mountedReadOnly() {
+        return mounted() && !"1".equals(System.getenv("MODEL_UI_EDITABLE_MODELS"));
+    }
+    private static JsonNode mountedConfig() {
+        try{return RuntimePolicy.mountedJson(System.getenv("MODEL_UI_MODEL_FILE"));}
+        catch(IOException|InvalidPathException e){throw ApiError.invalid("挂载的模型配置不可用，请检查文件、权限和 JSON。");}
+    }
+
+    static JsonNode configFile(Path directory) {
+        if (mountedReadOnly()) return mountedConfig();
         Path file = directory.resolve("model.json");
         try {
             BasicFileAttributes attrs = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (attrs.size()>1024*1024) throw ApiError.invalid("模型配置总大小不能超过 1 MiB。");
             if (!attrs.isRegularFile() || Files.getPosixFilePermissions(file, LinkOption.NOFOLLOW_LINKS).stream()
                     .map(PosixFilePermission::name).anyMatch(n -> n.startsWith("GROUP_") || n.startsWith("OTHERS_")))
                 throw ApiError.invalid("model.json 须为当前用户私有文件（0600）。");
             // 读取时再次禁止跟随链接，避免检查与打开之间的符号链接替换。
             try (InputStream in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
-                return J.M.readTree(in);
+                return J.M.readerFor(JsonNode.class)
+                        .with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
+                        .with(com.fasterxml.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+                        .readValue(in);
             }
         } catch (NoSuchFileException absent) {
+            // 明确启用私有副本时，只在副本不存在时读取挂载。损坏、权限错误均不回退。
+            if (mounted()) return mountedConfig();
             try (InputStream in = ProvidersConfig.class.getResourceAsStream("/model.example.json")) {
                 if (in == null) throw ApiError.invalid("内置模型模板不可用。");
                 return J.M.readTree(in);
@@ -176,30 +198,45 @@ final class ProvidersConfig {
         String value = System.getenv(name);
         return value == null ? fallback : value;
     }
-    private static void validName(String name) {
+    static void validName(String name) {
         if (!name.matches("[a-zA-Z0-9_.:\\-]{1,128}")) throw ApiError.invalid("模型名称为空、重复或无效。");
     }
 
     static ProvidersConfig load(Path directory) {
-        JsonNode j = configFile(directory);
+        return parse(configFile(directory));
+    }
+
+    static boolean placeholder(String provider,String name) {
+        return name.equals("your-" + provider + "-model");
+    }
+    static String environmentKey(String provider) {
+        return System.getenv("MODEL_UI_" + provider.toUpperCase(Locale.ROOT) + "_API_KEY");
+    }
+
+    static ProvidersConfig parse(JsonNode j) {
         if (j == null || !j.isObject() || (j.has("providers") && !j.path("providers").isObject()))
             throw ApiError.invalid("model.json 的 JSON 格式有误。");
         ProvidersConfig result = new ProvidersConfig();
         result.defaultId = str(j, "default_model", "");
         j.path("providers").fields().forEachRemaining(entry -> {
             String provider = entry.getKey();
-            if (!List.of("openai","deepseek").contains(provider)) throw ApiError.invalid("providers 中的供应商名称无效。");
+            if (!PROVIDERS.contains(provider)) throw ApiError.invalid("providers 中的供应商名称无效。");
             JsonNode p = entry.getValue();
             URI endpoint = endpoint(str(p, "base_url", ""));
             URI proxy = proxy(p);
-            String key = env("MODEL_UI_" + provider.toUpperCase(Locale.ROOT) + "_API_KEY", str(p, "api_key", ""));
+            String key = str(p, "api_key", "");
+            String override = environmentKey(provider);
+            if (override != null) key = override;
             boolean json = flag(p, "json_mode");
+            boolean streamTools = flag(p, "stream_tools");
+            boolean verifyTextTools = flag(p, "verify_text_tools");
             if (!p.path("models").isArray()) throw ApiError.invalid("model.json 的 JSON 格式有误。");
             for (JsonNode model : p.path("models")) {
                 String name = model.asText("");
                 if (!model.isTextual()) throw ApiError.invalid("模型名称为空、重复或无效。");
                 validName(name);
-                if (result.models.putIfAbsent(provider+"/"+name, new Model(provider,name,endpoint,proxy,key,json)) != null)
+                if (result.models.putIfAbsent(provider+"/"+name,
+                        new Model(provider,name,endpoint,proxy,key,json,streamTools,verifyTextTools)) != null)
                     throw ApiError.invalid("模型名称为空、重复或无效。");
             }
         });
@@ -208,13 +245,14 @@ final class ProvidersConfig {
         String key = env("MODEL_UI_API_KEY", str(j,"api_key",""));
         if (!base.isEmpty() && !name.isEmpty()) {
             URI endpoint = endpoint(base);
-            String provider = switch (endpoint.getHost()) {case "api.openai.com" -> "openai"; case "api.deepseek.com" -> "deepseek"; default -> "legacy";};
+            String provider = switch (endpoint.getHost()) {case "api.openai.com" -> "openai"; case "api.deepseek.com" -> "deepseek"; case "dashscope.aliyuncs.com" -> "qwen"; default -> "legacy";};
             validName(name);
             boolean json = switch (env("MODEL_UI_JSON_MODE", Boolean.toString(flag(j,"json_mode")))) {
                 case "true","1" -> true; case "false","0","" -> false; default -> throw ApiError.invalid("MODEL_UI_JSON_MODE 可设 true 或 false。");
             };
             result.defaultId=provider+"/"+name;
-            result.models.put(result.defaultId,new Model(provider,name,endpoint,proxy(j),key,json));
+            result.models.put(result.defaultId,new Model(provider,name,endpoint,proxy(j),key,json,
+                    flag(j,"stream_tools"),flag(j,"verify_text_tools")));
         }
         if (!result.defaultId.isEmpty() && !result.models.containsKey(result.defaultId)) throw ApiError.invalid("default_model 应对应 providers 中列出的模型。");
         if (result.defaultId.isEmpty()) result.defaultId = result.models.entrySet().stream().filter(e -> !e.getValue().key.isBlank())
@@ -222,17 +260,22 @@ final class ProvidersConfig {
         return result;
     }
 
-    List<String> modelIds(){return List.copyOf(models.keySet());}
+    private boolean listed(String id) {
+        Model m = models.get(id);
+        return m != null && !placeholder(m.provider,m.name);
+    }
+    List<String> modelIds(){return models.keySet().stream().filter(this::listed).toList();}
+    String listedDefault(){return listed(defaultId) ? defaultId : "";}
 
     ObjectNode outputModes() {
         ObjectNode options=J.obj();
-        models.forEach((id,m)->{if(TeamAccess.allowed("view","models",id))options.put(id,m.supportsNativeSchema());});
+        models.forEach((id,m)->{if(listed(id)&&TeamAccess.allowed("view","models",id))options.put(id,m.supportsNativeSchema());});
         return J.obj("defaultModel",options.has(defaultId)?defaultId:"","nativeSchema",options);
     }
     ObjectNode publicInfo() {
         ArrayNode items=J.arr();
-        models.forEach((id,m) -> {if(TeamAccess.allowed("view","models",id))items.add(J.obj("id",id,"provider",m.provider,"model",m.name,"configured",!m.key.isEmpty(),"reasoningEfforts",m.efforts(),"fastSupported",m.fast()));});
-        String selected=TeamAccess.allowed("view","models",defaultId)?defaultId:"";
+        models.forEach((id,m) -> {if(listed(id)&&TeamAccess.allowed("view","models",id))items.add(J.obj("id",id,"provider",m.provider,"model",m.name,"configured",!m.key.isEmpty(),"reasoningEfforts",m.efforts(),"fastSupported",m.fast()));});
+        String selected=TeamAccess.allowed("view","models",defaultId)?listedDefault():"";
         return J.obj("models",items,"defaultModel",selected,"modelLabel",models.containsKey(selected)?models.get(selected).name:null,
             "modelConfigured",models.entrySet().stream().anyMatch(m->TeamAccess.allowed("view","models",m.getKey())&&!m.getValue().key.isEmpty()),"modelConfigError",null);
     }

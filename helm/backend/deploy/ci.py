@@ -33,7 +33,10 @@ def prepare():
 def tasks(job):
     if job == "implementation":
         yield PYTHON + ["tests/ci_inputs_test.py"]
+        yield PYTHON + ["../deploy/toolcall-source.py"]
         yield PYTHON + ["tests/fixture_isolation.py"]
+        yield PYTHON + ["tests/model_settings.py"]
+        yield PYTHON + ["tests/tool_call_compat.py"]
         yield PYTHON + ["tests/verify_cli_test.py"]
         yield PYTHON + ["tests/verify_cli_test.py","--probe","quick"]
         yield PYTHON + ["tests/runtime_acceptance.py","deploy/java-test-service.sh","proxy"]

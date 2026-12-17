@@ -8,7 +8,18 @@
       "models": [
         "your-deepseek-model"
       ],
-      "json_mode": true
+      "json_mode": true,
+      "stream_tools": false
+    },
+    "qwen": {
+      "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+      "proxy_url": null,
+      "api_key": "",
+      "models": [
+        "your-qwen-model"
+      ],
+      "json_mode": true,
+      "stream_tools": false
     },
     "openai": {
       "base_url": "https://api.openai.com/v1",
@@ -17,7 +28,8 @@
       "models": [
         "your-openai-model"
       ],
-      "json_mode": true
+      "json_mode": true,
+      "stream_tools": false
     }
   }
 }

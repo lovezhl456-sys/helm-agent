@@ -83,6 +83,7 @@ final class TeamBoundary implements Filter {
         switch(part[0]){
             case "team","health","model-capabilities" -> {return;}
             case "operations" -> TeamAccess.require("manage",null,null);
+            case "model-settings" -> TeamAccess.require("manage","models",null);
             case "overview","node-logs" -> TeamAccess.require("view",null,null);
             case "resource-impact" -> {
                 if(part.length<3||!TeamAccess.KINDS.contains(key))throw TeamAccess.denied();

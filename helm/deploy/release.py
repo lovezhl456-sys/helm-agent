@@ -18,7 +18,7 @@ IMAGES = {
     "backend": "helm-agent-backend:dev", "frontend": "helm-agent-frontend:dev",
     "nginx": "nginx:stable-alpine", "mysql": "mysql:8.4",
     "python": "python:3.12.13-slim-bookworm", "python_build": "python:3.12.13-bookworm",
-    "jre": "eclipse-temurin:17-jre-jammy", "maven": "maven:3.9-eclipse-temurin-17",
+    "jre": "eclipse-temurin:21-jre-jammy", "maven": "maven:3.9-eclipse-temurin-21",
 }
 
 

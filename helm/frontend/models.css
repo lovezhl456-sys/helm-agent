@@ -1,0 +1,113 @@
+/* 模型接入与模型使用共用原列表入口，服务商设置只在获准后出现。 */
+#model-providers {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  margin-bottom:18px;
+}
+.model-provider {
+  display:grid;
+  align-content:start;
+  gap:14px;
+  padding:17px 21px;
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+.model-provider+.model-provider {border-left:1px solid var(--line)}
+.model-provider header,.model-meta {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+}
+.model-provider h2 {margin:0;font-size:17px}
+.model-provider header {flex-wrap:wrap}
+.model-verify-on {margin-right:auto}
+.model-provider p,#model-notice,.model-meta,#model-info {
+  font-size:13px;
+  line-height:1.55;
+  color:var(--muted);
+}
+.model-provider p {margin:0}
+.model-meta {justify-content:start;gap:5px 14px;flex-wrap:wrap}
+.model-meta [data-ready] {display:flex;align-items:center;gap:6px}
+.model-meta [data-ready]::before {
+  content:"";
+  width:7px;
+  height:7px;
+  border-radius:50%;
+  background:currentColor;
+}
+.model-meta [data-ready=true] {color:var(--ok)}
+#model-notice {margin:0 0 16px}
+#model-notice a {margin-left:10px}
+#model-notice[data-error] {color:var(--error)}
+#model-info {padding-block:10px}
+.ri-models .ri-model {padding-block:14px}
+.ri-models .ri-tag[data-absent] {background:var(--soft);color:var(--sub)}
+.ri-helper h2,.ri-helper p {margin:0 0 8px}
+html:has(#model-editor[open]) {overflow:hidden}
+#model-editor {width:min(540px,92vw);max-height:none;padding:0;overflow:hidden}
+#model-form {
+  display:grid;
+  grid-template-rows:auto minmax(0,1fr) auto;
+  max-height:min(90dvh,820px);
+  font-size:14px;
+  line-height:1.5;
+}
+#model-form header {border-bottom:1px solid var(--hair);padding:18px 24px 14px}
+#model-title {margin:0;font-size:19px}
+#model-host {margin:4px 0 0;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+#model-fields {
+  display:grid;
+  gap:13px;
+  border:0;
+  margin:0;
+  min-width:0;
+  overflow:auto;
+  scroll-padding:16px;
+  overscroll-behavior:contain;
+  padding:16px 24px 20px;
+}
+.model-group {display:grid;gap:6px;min-width:0}
+.model-group label {font-weight:600}
+.model-group>span {font-size:13px;color:var(--muted)}
+#model-names {
+  min-width:0;
+  width:100%;
+  padding:8px 10px;
+  resize:vertical;
+  min-height:68px;
+  border:1px solid var(--field-edge);
+  border-radius:6px;
+  background:var(--surface);
+  color:var(--ink);
+  font:14px/1.55 var(--mono);
+}
+.model-check {display:flex;align-items:center;gap:9px}
+.model-options {display:grid;gap:10px}
+#model-verify-hint {margin:4px 0 0 25px;color:var(--muted);font-size:13px}
+#model-editor .model-check input {
+  margin:0;
+  min-height:0;
+  width:16px;
+  height:16px;
+  flex:none;
+  accent-color:var(--accent);
+}
+#model-risk {background:var(--soft);border-radius:6px;padding:12px;font-size:13px}
+#model-risk-text {margin:0 0 7px;overflow-wrap:anywhere;color:var(--warning-ink)}
+#model-form footer {border-top:1px solid var(--hair);padding:14px 24px}
+#model-error {margin:0 0 10px}
+#model-error:empty {display:none}
+#model-form .dialog-actions {margin:0;flex-wrap:wrap}
+#model-fields .ws-field-error {margin:0}
+@media(max-width:1000px) {
+  #model-providers {grid-template-columns:minmax(0,1fr)}
+  .model-provider {grid-template-columns:minmax(185px,1fr) 2fr;align-items:center;padding:10px 16px;gap:8px 18px}
+  .model-provider+.model-provider {border-left:none;border-top:1px solid var(--line)}
+  .model-provider p {grid-column:1/-1}
+}
+@media(max-height:570px) {
+  #model-form header,#model-form footer {padding:10px 16px}
+  #model-fields {padding:12px 16px}
+}
