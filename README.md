@@ -1,39 +1,59 @@
 # Helm Agent
 
-面向客服团队的桌面工作台。用画布编排业务流程，把流程、知识库和工具交给 Agent，再从每次对话的执行记录判断答复是否可靠。
+Helm 是一个面向客服团队的桌面工作台。用画布编排查单、知识检索和人工复核，把流程交给 Agent，在同一条请求里检查模型拿到了什么证据，再用历史样本验证修复效果。
 
-[项目说明书](helm/README.md) · [用户手册](helm/docs/user-guide.md) · [Docker 部署](helm/docs/deployment/README.md) · [开发与验收](helm/docs/verification.md) · [安全说明](SECURITY.md)
+[项目说明书](helm/README.md) · [用户手册](helm/docs/user-guide.md) · [Docker 部署](helm/docs/deployment/README.md) · [代码导读](helm/docs/code-map.md) · [开发与验收](helm/docs/verification.md) · [安全说明](SECURITY.md)
 
-## 从一笔退款开始
+## 从一次退款咨询开始
 
-顾客问“订单已付款，退款到账了吗？”查单接口只返回了支付结果。此时，回答“退款已到账”会误导顾客。在 Helm 里，可以从三个地方追查这类问题。
+顾客问「订单已付款，退款到账了吗？」如果查单接口只返回支付状态，客服还缺少判断退款到账的证据。可以在 Helm 里沿着这条请求解决三个问题。
 
-| 你在做什么 | 从哪里入手 | 能看到什么 |
+| 问题 | 去哪里看 | 判断依据 |
 | --- | --- | --- |
-| 设计回答路径 | 工作流画布、Agent 配置 | 查单和知识检索如何衔接，哪些条件需要人工复核 |
-| 复盘一条答复 | 执行日志 | 本次请求实际经过的节点、命中的连线以及工具返回的证据 |
-| 验证修复 | 质量优化、发布管理 | 哪些调用复用历史结果、哪些重新执行、哪个版本实际承接了流量 |
+| 为什么走了这条流程？ | 工作流画布、Agent 主工作流 | 规则边和意图边的顺序、必填参数、兜底去向 |
+| 模型为什么这样回答？ | 执行日志 → 请求详情 | 当时的工作流修订、实际路径、查单返回与模型输入 |
+| 修改提示词有用吗？ | 质量优化 → 回归测试，发布管理 | 固定同一批样本，对照新旧回答和调用来源。逐项检查准入、审批与真实曝光 |
 
-## 快速开始
+## 第一次运行
+
+用 Git 克隆，后续的发布检查需要提交记录。以下命令从仓库根目录执行，部署手册会单独提示何时进入 `helm/`。
 
 ~~~sh
 git clone https://github.com/lovezhl456-sys/helm-agent.git
 cd helm-agent
-python3 -B helm/deploy/check-layout.py --require-tracked
-python3 -B helm/deploy/release.py --sources
 ~~~
 
-这两项检查只读取源码。要使用桌面界面，按[部署手册](helm/docs/deployment/README.md)构建镜像、生成仓库外的私有配置并初始化空库。示例使用本机端口 18081，默认不开放外部工具和模型访问。
+### 体验桌面工作台
 
-启动后进入**工作流 → 场景模板中心 → 退款申请核验**。用样例订单 A1024 验证人工复核，用 Z9999 验证未命中分支。两次都不需要在线模型密钥，也不会执行真实退款。[逐步操作和预期结果](helm/docs/user-guide.md)
+准备 Git、Python 3.12、Docker BuildKit 和 Compose v2。按[首装步骤](helm/docs/deployment/README.md#1-从干净提交构建)构建镜像，在仓库外生成私有配置，初始化空库并启动。镜像内带 Java 21，无需在宿主机安装 JDK。手册示例地址为 `http://127.0.0.1:18081/practice/model-ui/`，如果改过端口，请使用实际映射值。
 
-只想先检查后端逻辑时，准备 Python 3.12、JDK 21 和 Maven 3.9，从仓库根目录运行以下命令。首次构建需要下载依赖。
+打开「工作流 → 场景模板中心 → 退款申请核验」，创建自己的副本。按[两次后端试运行](helm/docs/user-guide.md#1-先用两条输入验证退款核验流程)输入样例订单。**全程可不填模型密钥**，订单是合成数据，复核不会发起真实退款。
+
+| 输入的订单 | 预期路径 | 如何确认 |
+| --- | --- | --- |
+| A1024 | 匹配订单，等待人工复核 | 点击「通过并继续」，核验单显示待售后处理 |
+| Z9999 | 未匹配，跳过复核 | 返回补充订单编号的提示 |
+
+在执行日志中分别打开两次请求，比较分支和返回值。要接入真实模型，请先查阅[配置来源和出站授权](helm/docs/deployment/README.md#5-配置模型和外部调用)。
+
+### 只验证代码
+
+第一组命令只需 Git 和 Python 3.12，检查源码布局、接口文档和首装脚本。第二组在本机构建服务并运行五类后端检查。两组都不需要 Docker 或在线模型。
 
 ~~~sh
-python3 -B helm/deploy/verify.py quick
+python3 -B helm/deploy/check-layout.py --require-tracked
+python3 -B -m unittest discover -s helm/deploy/tests
 ~~~
 
-## 仓库结构
+~~~sh
+# 需要 JDK 21 和 Maven 3.9，首次构建要下载依赖
+mvn -B -ntp -f helm/backend/pom.xml package
+python3 -B helm/deploy/verify.py quick --built
+~~~
+
+首次构建成功后，日常修改源码可直接运行 `python3 -B helm/deploy/verify.py quick`，它会使用本机 Maven 缓存离线重建。快速检查结束后，打开 `helm/backend/target/verify/latest.md`。要跑浏览器、MySQL 或原生函数测试，按[验收手册](helm/docs/verification.md)选择对应作业。
+
+## 代码和运行边界
 
 | 目录 | 内容 |
 | --- | --- |
@@ -43,6 +63,6 @@ python3 -B helm/deploy/verify.py quick
 | [helm/backend/tests](helm/backend/tests/) | 合成业务数据、隔离服务和无头浏览器回归 |
 | [helm/docs](helm/docs/) | 使用、部署与开发文档 |
 
-默认部署面向受信任的本机环境。请勿直接映射到公网。模型、外部工具、真实业务数据和生产配置需要由部署者单独接入。仓库不附带可用的模型密钥、业务数据库或已发布的客服实例。
+默认部署只面向受信任的本机环境。单人模式信任可访问入口的本机用户，请勿直接映射到公网。仓库不提供模型密钥、业务数据库或已发布的客服实例。外部平台样例供离线核对契约，实际接入需单独联调。
 
 画布使用的第三方代码、来源和许可见[组件声明](helm/frontend/wire-licenses/NOTICE.txt)。这些许可适用于声明中列出的组件。

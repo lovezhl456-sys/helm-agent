@@ -1,6 +1,14 @@
 # Helm 部署手册
 
-本手册在单台开发机上从 Git 源码构建，使用独立 MySQL 8.4、全新的私有目录和数据卷。首次运行无需在线模型密钥。示例端口为 18081。
+本文面向单机 Docker 部署。首装示例使用独立 MySQL 8.4 和本机端口 18081。首次验收可以离线跑样例工作流，无需模型密钥。
+
+| 你要做的事 | 从哪里开始 | 什么时候停下 |
+| --- | --- | --- |
+| 新建一套空实例 | 按第 1 至 4 节顺序执行 | 已有同名项目、卷或私有目录时重新核对目标 |
+| 启动或更新已有实例 | [日常停启与恢复](#日常停启与恢复) 或 [仅升级应用](#仅升级应用) | 找不到原来的配置、卷或镜像时先查明原因 |
+| 接入已有 MySQL 服务 | [外置 MySQL](#外置-mysql) | 若目标库已含业务数据，先核对结构和代次 |
+| 迁入旧 SQLite 数据 | [旧库交接](#旧库交接) | 第 3 节完成 `init` 后保持冻结，先迁移、对账和只读验证 |
+| 网页保存后模型没有按预期变更 | [判断当前读取的模型配置](#判断当前读取的模型配置) | 确认来源后再轮换密钥或修改代理 |
 
 > 公开的是源码。默认网关只监听本机回环地址，单人模式下本机访问者拥有工作区操作权限。不得直接把网关转发到公网。多人共用机器时，请在首装时启用团队身份并为每位成员分配必要权限。
 
@@ -10,11 +18,15 @@
 | --- | --- | --- |
 | nginx | 浏览器入口，转发静态页和 API | 仅发布 `127.0.0.1:${HELM_PORT}` |
 | frontend | Nginx 提供 HTML、CSS、JS 和示例 | 只读镜像，无宿主端口 |
-| backend | Java 17 服务、工作流引擎、隔离 Python 函数、本地知识编码器 | 共享网关网络空间，Java 只监听容器回环。使用 `private_data` 卷 |
+| backend | Java 21 主服务、工作流引擎、隔离 Python 函数、本地知识编码器 | 共享网关网络空间，主服务监听容器内 `127.0.0.1:18080`。使用 `private_data` 卷 |
 | mysql | MySQL 8.4 | 独立数据网络，使用 `mysql_data` 卷，无宿主端口 |
 | migrate | 初始化、迁移和检查数据库 | 一次性进程。校验成功退出后才允许应用启动 |
 
-目标环境为 macOS 或 Linux，使用 Linux 容器、Docker BuildKit、Docker Compose v2、Git 和 Python 3.12 以上版本。容器原生库选择器支持 Linux x86_64 和 ARM64。构建时需要访问基础镜像、系统软件源、Maven、Python 包源和 Hugging Face。构建会下载并按固定摘要校验 BGE 模型和分词器。运行本地知识检索不依赖外部模型服务。源码 ZIP 缺少 Git 提交信息，无法进行发布构建。
+默认有四个常驻服务和一个一次性检查作业。[网关](../../deploy/gateway.conf)把 `/practice/model-ui/` 交给前端，将 `/api/model-ui/v1/` 转给后端。容器端口 8080 映射到宿主 `HELM_PORT`，未设置时为 18080。外置数据库部署少一个常驻服务。
+
+- **宿主机**使用 macOS 或 Linux，准备 Linux 容器、Docker BuildKit、Docker Compose v2、Git 和 Python 3.12 或更高版本。原生库支持 Linux x86_64 和 ARM64。请使用 Git 检出，源码 ZIP 缺少发布构建需要的提交记录。
+- **容器内**按 [pom.xml](../../backend/pom.xml) 构建 Java 21 主服务。[后端镜像](../../deploy/backend.Dockerfile)只对调用 Python 的 Jep 函数 worker 使用 `javac --release 17`。两者均用镜像中的 Java 21 运行。Docker 构建无需宿主机安装 JDK 或 Maven。
+- **构建网络**需能访问基础镜像、系统软件源、Maven、Python 包源和 Hugging Face。构建按固定摘要校验 BGE 模型和分词器。运行本地知识检索无需调用外部模型。
 
 请从**未载入其他部署环境变量**的新终端开始。所有命令都使用仓库内的 `helm/` 目录作为当前目录。运行前检查该目录中没有会被 Compose 自动载入的个人 `.env`。
 
@@ -29,31 +41,41 @@ docker compose version
 docker compose -f compose.yaml config --quiet
 docker compose -f compose.external.yaml config --quiet
 python3 -B deploy/release.py --sources
-python3 -B deploy/tests/test_first_install.py
+python3 -B -m unittest discover -s deploy/tests
 ```
 
-`--sources` 只校验当前提交、布局及构建文件，不要求已存在镜像或发布清单。任何命令失败时先处理错误，勿继续执行后续步骤。
+`--sources` 核对 Git 提交、目录布局及构建输入，无需本地镜像或清单。单测核对接口文档、验收命令与首装脚本，首装测试使用 Docker 替身。任何命令失败时先处理错误，勿继续执行后续步骤。
+
+以下拉取命令用于**首次构建**。可通过 `HELM_NGINX_IMAGE`、`HELM_MYSQL_IMAGE`、`HELM_MAVEN_IMAGE`、`HELM_JRE_IMAGE`、`HELM_PYTHON_IMAGE`、`HELM_PYTHON_BUILD_IMAGE` 指向受信任的仓库与固定摘要。若基础镜像已按指定引用预置在本机，可跳过拉取。首装时 nginx 和 mysql 必须可按仓库摘要引用。
 
 ```sh
 export DOCKER_BUILDKIT=1
 python3 -B - <<'PY'
-import subprocess, sys
+import os
+import subprocess
+import sys
 sys.path.insert(0, "deploy")
 from release import IMAGES
 for name in ("nginx", "mysql", "maven", "jre", "python", "python_build"):
-    subprocess.run(["docker", "pull", IMAGES[name]], check=True)
+    ref = os.environ.get(f"HELM_{name.upper()}_IMAGE", IMAGES[name])
+    subprocess.run(["docker", "pull", ref], check=True)
 PY
+```
+
+确认基础镜像可用，再构建和核对应用镜像。
+
+```sh
 python3 -B deploy/release.py --build
 python3 -B deploy/release.py --strict
 ```
 
 [构建脚本](../../deploy/release.py)从 Git 提交导出干净上下文，通过根目录 [.dockerignore](../../../.dockerignore) 限定构建输入。生成的本地镜像标签含镜像 ID 前缀。脚本核对应用镜像的修订、静态文件、后端 JAR、知识模型与编码器，并将清单写入 `helm/deploy/release.json`。该文件含本机镜像信息，已排除在 Git 外。不要把清单或私有目录提交到仓库。
 
-`--strict` 会启动短时的无网络容器读取镜像内容，不操作业务数据库。构建过程跳过 Maven 测试，不能据此判定产品功能已验收。每次重建前归档仍在使用的旧清单和镜像，便于回退。若使用已重命名的基础镜像，可用 `HELM_NGINX_IMAGE`、`HELM_MYSQL_IMAGE`、`HELM_MAVEN_IMAGE`、`HELM_JRE_IMAGE`、`HELM_PYTHON_IMAGE`、`HELM_PYTHON_BUILD_IMAGE` 指定已获信任、可在本机核验的镜像引用。
+`--strict` 会启动短时的无网络容器读取镜像内容，检查提交、构建输入、应用镜像 ID 和载荷。它不操作业务数据库。构建过程跳过 Maven 测试，另见[验证指南](../verification.md)。每次重建前保留仍在使用的旧清单和镜像，便于回退。
 
 ## 2. 只为新实例准备一次配置
 
-选择独立项目名、未占用端口和仓库外尚不存在的绝对路径。已有环境请跳到“日常停启与恢复”。
+选择独立项目名、未占用端口和仓库外尚不存在的绝对路径。已有环境请跳到[日常停启与恢复](#日常停启与恢复)。
 
 ```sh
 export COMPOSE_PROJECT_NAME=helm_demo
@@ -96,34 +118,62 @@ docker compose ps -a
 docker compose port nginx 8080
 ```
 
+等待脚本默认最多等 90 秒。读写实例要求 `readReady=true`、`writeReady=true`，只读核验要求前者为真、后者为假。团队模式下未登录只能看到受保护的摘要，仍需登录做下一节验收。
+
 检查四个常驻服务健康、`migrate` 退出码为 0、网关输出 `127.0.0.1:18081`。容器短时处于 starting 可等待下一次健康检查。若改用其他端口，请同步替换下面链接中的端口。
 
 ## 4. 验证业务与持久化
 
 1. 打开[工作流管理](http://127.0.0.1:18081/practice/model-ui/workflows.html)和[健康接口](http://127.0.0.1:18081/api/model-ui/v1/health)。团队模式先到[团队成员](http://127.0.0.1:18081/practice/model-ui/team.html)用管理员密钥创建测试成员，授予所需工作流和知识库的查看、编辑及调试权限。新建资源需要相应的全范围权限。
-2. 新建工作流，选择「公告字数检查」作为起始画布。保存并试运行一条简短文本。到执行日志按请求编号检索，核对结束节点的输出和经过的连线。此样例不需要模型密钥。
-3. 建一个测试知识库，添加一条 FAQ，等索引就绪后执行试检索。核对结果引用的条目及来源。
-4. 在新建的演练实例中，按下节停启后回查同一请求和 FAQ。只有两者均能读回才证明本次持久化检查通过。
+2. 按[使用指南](../user-guide.md)创建「退款申请核验」工作流副本，在「试运行」选择「后端执行」。用样例订单 A1024 走完人工复核，再用 Z9999 走未匹配分支。到执行日志按两个请求 ID 检索，核对结束节点和经过的连线。浏览器本地回放无法验证数据库写入。
+3. 建一个测试知识库，添加一条 FAQ，等索引就绪后执行试检索。核对命中的条目与来源。
+4. 在新建的演练实例中，按[日常停启与恢复](#日常停启与恢复)停启服务，再回查同一批请求和 FAQ。只有两者均能读回才算通过本次持久化检查。
 
 ## 5. 配置模型和外部调用
 
-默认 Compose 将 `HELM_ALLOWED_ORIGINS` 设为空，模型、MCP 与 HTTP API 出站均受限制。只授权需要访问的来源。以下操作只在需要真实调用时进行，会把相应的输入发送到选定服务，可能产生费用。
+默认 `HELM_ALLOWED_ORIGINS` 为空。使用真实模型、MCP 或 HTTP API 前，只授权必要的目标来源。实际调用会把相应输入发送到选定服务，可能产生费用。
 
-### 选择模型配置的维护方式
+### 判断当前读取的模型配置
 
-默认将初始模型文件只读挂载到容器。需要管理员在「资源中心 → 模型配置」维护模型时，在本机私有环境文件设置 `export HELM_EDITABLE_MODELS=1`，确认出站范围后按下文重新加载并应用。团队模式要求管理员具有全部模型的管理范围，单人模式仅限受信任的回环访问。
+下表适用于[默认 Compose 服务定义](../../deploy/application.yaml)的读写角色。运行中容器的 `MODEL_UI_EDITABLE_MODELS` 来自部署变量 `HELM_EDITABLE_MODELS`，默认值为 `0`。
 
-- 开启后，若持久卷中还没有 `/var/lib/helm/model.json`，先读取原挂载。第一次在页面保存时才将合并配置原子写入卷中，文件权限为 0600。之后以该副本为准，重启继续使用。损坏、符号链接或权限过宽时不回退到旧密钥。
-- API 只返回密钥来源和是否配置。现有密钥不会回显。不选择更换或清除就保留原值。该文件是权限隔离的明文文件，私有卷和备份都需要同等保护。安装目录和配置目录不能作为静态网站根目录。
-- 关闭开关后会重新使用只读挂载，可能恢复挂载中已过时的配置。切换前先核对新旧文件，用部署者的私有配置流程同步轮换后的密钥。环境变量配置的密钥仍优先，页面禁止改写。
-- 新接入以 Qwen 百炼北京公共兼容地址、DeepSeek 官方与 OpenAI 官方为默认服务。Qwen 可在私有文件预置北京工作空间专属地址。密钥必须与地域匹配。其他自定义端点只由部署者维护，网页不能修改端点或代理。
-- 工具轮 SSE 和正文候选复核为互相独立的开关，默认都关闭。复核可能产生一次额外计费。开关参与模型指纹，先评估现有发布版本、待审批和挂起任务对模型配置的绑定。
+| 开关 | 卷中 `/var/lib/helm/model.json` | 下次读取的来源 | 修改宿主 `serving/model.json` 是否生效 |
+| --- | --- | --- | --- |
+| `0` | 任意 | 只读挂载 `/run/secrets/model.json` | 是。网页只读 |
+| `1` | 不存在 | 同一只读挂载 | 是，直到网页首次成功保存 |
+| `1` | 存在且有效 | `private_data` 卷中的副本 | 否。重启和重新创建容器都会保留该副本 |
+| `1` | 损坏、权限过宽或是符号链接 | 报错，拒绝读取旧密钥 | 否。先排查副本与权限 |
 
-### 应用部署者配置
+加载对应实例的私有 `env` 后，用以下命令核对**运行中**的开关和文件状态。命令只检查文件元数据，不读取密钥。若提示权限错误，请先核对卷和服务用户。
 
-1. 参照[模型配置模板](../../backend/deploy/model.example.json)，在受保护的编辑器内更新私有 `serving/model.json`。替换模型占位名，填入对应服务的密钥。默认模型采用 `供应商/模型名`，必须出现在该供应商的 `models` 中。直连用 `proxy_url` 的 JSON 空值 `null`。容器内的 `127.0.0.1` 指向容器网络空间。需要代理时使用容器可达地址。编辑后恢复配置文件原来的只读权限。
-2. 编辑私有 `env` 中的 `HELM_ALLOWED_ORIGINS` 那一行。格式为逗号分隔的协议、主机与可选端口，例如只使用 DeepSeek 时填 `export HELM_ALLOWED_ORIGINS=https://api.deepseek.com`。OpenAI 的来源示例为 `https://api.openai.com`。Qwen 北京公共入口为 `https://dashscope.aliyuncs.com`，专属地址按实际主机单独允许。省略 URL 路径、查询参数和用户凭据。使用代理时还需单独授权代理来源。MCP 和 HTTP 接口也需逐一授权目标来源。
-3. 确认没有在途业务后，重新加载环境并应用配置。
+```sh
+docker compose exec -T --user 10001:10001 backend python -I -B - <<'PYTHON'
+import os
+from pathlib import Path
+import stat
+
+print("MODEL_UI_EDITABLE_MODELS =", os.getenv("MODEL_UI_EDITABLE_MODELS", "0"))
+try:
+    mode = Path("/var/lib/helm/model.json").lstat().st_mode
+except FileNotFoundError:
+    print("卷内副本不存在")
+else:
+    print("普通文件 =", stat.S_ISREG(mode), "权限 =", oct(stat.S_IMODE(mode)))
+PYTHON
+```
+
+- [读取逻辑](../../backend/src/main/java/local/modelui/ProvidersConfig.java)按上表选择配置文件。供应商密钥还有单独的优先级。若容器显式注入了 `MODEL_UI_<供应商大写名>_API_KEY`，该值优先于文件，空值也算覆盖。网页无法替换或清除该值。默认 Compose 不转发宿主机上的这些变量。
+- [模型配置接口](../../backend/src/main/java/local/modelui/ModelSettings.java)返回的 `keySource` 区分 `environment`、`file`、`none`，其中 `file` 不能区分挂载和卷内副本。页面不回显原密钥。网页保存会将合并后的配置原子写入卷，文件为 0600 的明文。私有卷及其恢复副本都应按密钥材料保护。
+- 若关闭网页编辑，服务会重新使用挂载。再次开启时仍会读取已有副本。切换维护方式前先在受控环境核对两处的端点、代理、模型和密钥。只更新原挂载可能让过期的配置在下次切换时重新生效。
+
+### 选择维护方式并应用
+
+第 1、2 项任选一种，再执行第 3、4 项。
+
+1. **部署者维护**时保持 `HELM_EDITABLE_MODELS=0`。参照[模板](../../backend/deploy/model.example.json)在安全编辑器中维护私有目录的 `serving/model.json`，编辑后恢复原来的只读权限。替换模型占位名，默认模型采用 `供应商/模型名`，且模型名必须在该供应商的 `models` 中。直连将 `proxy_url` 设为 JSON 空值 `null`。容器的 `127.0.0.1` 指向容器网络空间，代理需使用容器可达的地址。
+2. **网页维护**时在私有 `env` 新增或更新 `export HELM_EDITABLE_MODELS=1`。应用设置后打开「资源中心 → 模型配置」。团队模式需具备全部模型的管理权限。旧版单模型配置、只读核验或维护期无法在线改写。出现 `MODEL_SETTINGS_CONFLICT` 时重新加载页面，核对最新配置后再保存。
+3. **两种方式都要设置出站范围**。修改私有 `env` 中的 `HELM_ALLOWED_ORIGINS`，例如 `export HELM_ALLOWED_ORIGINS=https://api.deepseek.com`。多个来源用逗号分隔，只写协议、主机与可选端口，省略路径、查询和凭据。OpenAI 官方来源为 `https://api.openai.com`，Qwen 北京公共来源为 `https://dashscope.aliyuncs.com`。北京工作空间专属地址由部署者预置并单独允许，密钥须匹配地域。代理、MCP 和 HTTP API 也需分别授权。
+4. **仅在变更部署环境时重建后端容器**。确认实例和目录无误、在途任务结束后执行下列命令。网页正常保存不需要这个步骤。
 
 ```sh
 . "$HELM_PRIVATE_DIR/env"
@@ -131,41 +181,115 @@ docker compose up -d --no-build --no-deps --force-recreate backend
 python3 -B deploy/wait-ready.py --role serving
 ```
 
-用非敏感的测试输入核对模型节点、工具调用及结束节点。请勿把密钥写进节点、提示词或工作流导出文件。日志中的参数与业务结果也可能需要脱敏。
+页面无法修改端点和代理。网页可管理 Qwen 北京公共入口、预置的北京工作空间入口、DeepSeek 和 OpenAI 官方端点。其他自定义端点对应的供应商配置只读。若网页已保存过，部署者需要更改端点或代理，请先核对并同步配置，再切回部署者维护，保持 `HELM_EDITABLE_MODELS=0`。不要通过删除卷来重置配置。
+
+工具轮 SSE（`stream_tools`）和正文候选复核（`verify_text_tools`）相互独立，默认关闭。复核可能产生额外请求。两个开关都参与模型指纹，先评估对已发布版本、待审批和挂起任务的影响。配置保存后，用非敏感输入实际核对模型节点、工具调用及结束节点。请勿把密钥写进节点、提示词或工作流导出文件，分享日志前脱敏。
 
 ## 日常停启与恢复
 
-新终端先进入相同检出的 `helm/` 目录并加载实例配置。启动已有实例不再执行 `prepare`、`init` 或 `activate`。
+新终端先进入与当前实例匹配的 `helm/` 目录。以下路径沿用首装示例，请替换为对应实例的私有目录。仅加载自己创建并核对过的 shell 配置。
 
 ```sh
 . "$HOME/.local/share/helm-demo/env"
+docker compose config --quiet
 docker compose ps -a
+docker compose config --volumes
+```
+
+对照私有 `env` 核对项目名、`COMPOSE_FILE` 绝对路径、端口和挂载。上面的卷清单只表示配置声明。若实例曾经移除容器，用以下命令确认对应的命名卷仍在。内置 MySQL 应有 `mysql_data` 和 `private_data`，外置实例只有后者。缺少预期卷时先停下，防止创建同名空卷。
+
+```sh
+docker volume ls --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME"
+```
+
+确认无误后启动**原版本**。已有实例跳过 `prepare`、`init` 和 `activate`。
+
+```sh
 docker compose up -d --no-build
 python3 -B deploy/wait-ready.py --role serving
 ```
 
-- 停机前先停止新请求并等待在途任务结束。临时停机用 `docker compose stop`。要移除该实例容器并保留命名卷时才用 `docker compose down`。不要附加 `-v`。
-- 制作恢复副本时，配套保存一致的数据库数据、`private_data`、私有目录、源码版本及匹配镜像。密钥材料单独加密保管。在隔离项目恢复并核对请求、知识内容和受保护资源，切勿直接在唯一副本上试验。
-- 数据卷已有内容时，修改首装脚本或重新生成密码无法同步更换数据库内已建立的账户。密钥或数据库代次不匹配时立即停写，先找回原先配对的材料。
-- 移动源码目录后，核对私有 `env` 中的 `COMPOSE_FILE` 路径和挂载路径。浏览器出现 403 时检查回环 Host 和同源地址，不要关闭来源校验。遇到 502 或健康检查失败，先看 `docker compose ps -a` 与本机 `docker compose logs --tail=50 migrate backend nginx`，对外分享前做脱敏。
+停机前先停止新请求，等待在途任务结束。临时停机用 `docker compose stop`。仅在需要移除容器且保留命名卷时用 `docker compose down`，不要附加 `-v`。
+
+如需制作恢复副本，配套保存一致的数据库数据、`private_data`、私有目录、源码版本及匹配镜像。密钥材料单独加密保管。在隔离项目恢复并核对请求、知识内容和受保护资源，切勿直接在唯一副本上试验。
 
 ## 仅升级应用
 
-[应用切换脚本](../../deploy/switch.py)用于本机 Compose 自带的 MySQL，要求库结构、MySQL 和网关镜像不变。基于原检出升级到已审核的新源码，在未加载旧实例配置的构建终端按第 1 节重新构建并保留原镜像。沿用已验证的基础镜像摘要，先通过独立环境回归。
+[应用切换脚本](../../deploy/switch.py)只支持使用 Compose 自带 MySQL 的已有读写实例，要求表结构、MySQL 配置、数据库与网关镜像保持不变。升级会短暂中断应用。外置库、表结构变更、跨主机迁移及数据库版本升级需另行设计和演练。
 
-在部署终端中加载**旧实例**配置，执行只读预检。
+1. **构建终端**使用同一检出中已审核的干净提交。保留原应用镜像和私有目录内的 `release.json`。只将原实例的 `HELM_NGINX_IMAGE` 和 `HELM_MYSQL_IMAGE` 固定摘要带入构建环境，避免重新拉取浮动标签。按第 1 节运行 `--sources`、`--build` 和 `--strict`，完成隔离回归。新清单位于 `deploy/release.json`，此时不要覆盖实例的清单。
+2. **部署终端**加载仍在运行的旧实例配置。保持旧版本在线，暂停新请求，做只读预检。
 
 ```sh
 . "$HOME/.local/share/helm-demo/env"
 python3 -B deploy/switch.py
 ```
 
-预检核对原镜像、健康、静态资源、写入角色和队列。存在在途请求、质量作业或待审批时暂停。若预检通过，先确认新清单中的 `sourceCommit` 对应已批准版本，再显式运行 `python3 -B deploy/switch.py --apply <已批准的完整提交号>`。需要保护指定实验时，对预检和切换都提供 `--experiment` 与 `--bps` 参数，比例单位为万分之一。受团队身份保护的接口须另行通过授权方式复核。
+预检核对运行镜像、MySQL 配置、健康、静态资源和队列。存在在途请求、模型或工具调用、质量作业或待审批时先处理。若需核对额外的本机入口，两次命令均传 `--entry-port`。保护指定实验时，两次均传 `--experiment` 和 `--bps`，例如 100 表示 1%。脚本要求实验正在运行且比例一致，切换后复核版本和分流配置。团队身份限制读取实验时，保留鉴权，暂停切换并通过授权流程复核。
 
-升级会短暂中断应用。成功后重新加载私有 `env` 再核验业务。切换失败时脚本尝试恢复原应用镜像，不回退数据库。若恢复也失败，立即保持停写，核对原镜像 ID、数据库状态和写入锁，再使用原版本配置恢复。数据库已经接收新写入时，不得直接覆盖成旧库。
+3. **执行切换**前，独立核对已验收的完整 Git 提交号与预检结果，手动将已批准值设为 `APPROVED_COMMIT`。以下示例适用于没有额外入口和实验参数的实例。
 
-## 迁移和外置 MySQL 的边界
+```sh
+python3 -B deploy/switch.py --apply "${APPROVED_COMMIT:?请先核对并设置已批准的完整提交号}"
+```
 
-- 迁移旧 SQLite 需在隔离环境核对版本和数据完整性，使用[交接脚本](../../deploy/handoff.py)执行停写、封存，在冻结状态中导入并对账，检查未决外部回执与只读验证结果后方可切换。只复制数据库文件不能证明安全交接。首笔新业务写入后必须在当前库前向恢复。
-- 外置实例使用 [compose.external.yaml](../../compose.external.yaml)，不创建本地 MySQL 服务。独立准备数据库、三个角色与私有挂载目录，不使用本机首装的 `--from-release` 档案。所有角色均需配置 `sslMode` 为 `VERIFY_IDENTITY`，并使用与证书一致的主机名。自建 CA 需提供容器内可读的 PKCS12 信任库与对应的私有配置。参考[数据库连接校验](../../backend/src/main/java/local/modelui/MySqlSettings.java)和[隔离测试](../../backend/tests/mysql_external.py)。
-- 表结构升级、跨主机迁移、数据库版本变更及对外服务需要单独的变更方案与恢复演练。本手册不自动执行这些操作。
+脚本会再次预检，停后端，等旧写锁释放，复查队列，再启动新应用。成功后才更新私有 `release.json` 和 `env`。重新加载配置后按第 4 节验证。
+
+```sh
+. "$HELM_PRIVATE_DIR/env"
+python3 -B deploy/wait-ready.py --role serving
+docker compose ps -a
+```
+
+切换失败时脚本尝试恢复原应用镜像，不回退数据库。若恢复也失败，保持停写，核对原镜像 ID、数据库状态和写入锁，再使用原版本配置恢复。数据库已经接收新写入时，不得直接覆盖成旧库。
+
+## 外置 MySQL
+
+使用 [compose.external.yaml](../../compose.external.yaml)。它启动三个常驻服务和一次性 `migrate` 作业。外置库由部署方维护，不套用本机首装的 `prepare.py --from-release` 或应用切换脚本。
+
+1. 先完成第 1 节应用构建。为外置实例准备独立项目名、端口、仓库外 0700 私有根目录和受保护的启动配置。固定 `HELM_FRONTEND_IMAGE`、`HELM_BACKEND_IMAGE` 和 `HELM_NGINX_IMAGE` 为已核对的引用，定义 `HELM_PRIVATE_DIR`、`HELM_PORT`、`COMPOSE_PROJECT_NAME` 和 `HELM_DB_ROLE=serving`。在该实例的启动配置中持久指定 `COMPOSE_FILE` 为外置文件的绝对路径。
+2. 准备专用 MySQL 8.4 库及三个独立账号。`migrate` 负责建表和数据迁移，`serving` 有本库的查询和增删改权限，`verify` 只有查询权限。分别在同名目录中提供 `mysql.json` 和 `vault.key`，另备 `input/` 及第 2 节中的模型、来源和按需启用的团队配置。新库随机生成 32 字节密钥并用 64 位十六进制文本存储，三个角色使用同一份。已有实例使用原来的代次和密钥。
+3. 按[连接校验](../../backend/src/main/java/local/modelui/MySqlSettings.java)在各角色文件设置相同的 `host`、`port`、`database`、`generation`，分别填入角色的 `user` 和 `password`。`generation` 是 8 至 64 个字母、数字、下划线或连字符。所有角色均设 `sslMode` 为 `VERIFY_IDENTITY`，使用证书匹配的主机名。自建 CA 需在各角色目录提供可读的 PKCS12 信任库，将 `trustStore` 指向容器内路径（例如 `/run/secrets/ca.p12`），在受保护的文件中配置 `trustStorePassword`。参考[外置库隔离测试](../../backend/tests/mysql_external.py)。
+4. 在 `helm/` 目录加载**外置实例**的启动配置后核对服务列表。
+
+```sh
+export COMPOSE_FILE="$PWD/compose.external.yaml"
+docker compose config --quiet
+docker compose config --services
+```
+
+只应列出 `frontend`、`nginx`、`backend`、`migrate`。确认网络可达和 TLS 身份校验后，新空库可从第 3 节的 `init` 作业开始，跳过加载内置实例配置和启动 `mysql` 的命令。已安装的实例按原角色启动，切勿重新初始化。
+
+## 旧库交接
+
+旧 SQLite 的接管会改变原服务的写入权限。先在隔离环境按[交接测试](../../backend/tests/mysql_compose.py)演练。源目录应包含版本 8 的 `workflows.sqlite3` 和内容为 `helm-handoff-v1` 的 `service.lock`。旧服务必须实际支持停写协议，请勿手工伪造标记。目标 MySQL 应为已初始化的全新代次，保持 `mode=frozen` 和 `businessWrite=false`。
+
+| 阶段 | 动作与判据 |
+| --- | --- |
+| 停止旧库写入 | 用[交接脚本](../../deploy/handoff.py)执行 `drain-source --legacy-dir` 并指定旧目录。确认源服务拒绝新请求，等在途任务处理完毕，停止旧进程。外置库的交接命令均需加 `--external` |
+| 封存 | 对同一目录执行 `freeze-source`，确认旧进程已释放锁，生成私有目录的 `input/source.sqlite`。保持源端停写 |
+| 导入、对账 | 通过第 3 节的 `docker compose run --rm -e MODEL_UI_DB_JOB=任务名 migrate` 依次执行 `import`、`reconcile`、`rollback-check`。每步确认成功。核对快照指纹、表行数、历史请求和外部回执。未决调用先向业务系统查证，避免重复派发 |
+| 只读验证 | 使用 `HELM_DB_ROLE=verify docker compose up -d --no-build`，再执行 `python3 -B deploy/wait-ready.py --role verify`。核对历史工作流、会话与日志，确认业务写入被拒绝 |
+| 交接写入权 | 经批准后停止核验后端，确认部署环境回到 `HELM_DB_ROLE=serving`，再执行第 3 节的 `activate` 作业和启动检查。保留旧库停写标记 |
+
+[数据库作业](../../backend/src/main/java/local/modelui/MySqlJob.java)和[源端交接逻辑](../../backend/src/main/java/local/modelui/SourceHandoff.java)会验证目标身份、冻结状态和首次业务写入。确需退回旧库时，必须先停用新写入，核对源端与目标的未决回执，确认目标仍可冻结且从未接收业务写入，再按恢复方案使用 `restore-source`。它会停用目标代次。**首笔新业务写入后只允许在当前库前向恢复。**
+
+## 故障排查
+
+先加载目标实例的私有配置。只在可信终端检查日志，对外提供时去除凭据、业务内容和内部地址。
+
+```sh
+docker compose ps -a
+docker compose port nginx 8080
+docker compose logs --tail=50 migrate backend nginx
+```
+
+| 现象 | 优先检查 |
+| --- | --- |
+| 构建拒绝源码或 `--strict` 不符 | 核对 Git 工作树、当前提交、目标清单、镜像 ID 与基础镜像引用。不要手改摘要 |
+| `migrate` 显示退出 | 退出码 0 为正常。非零时保留首个错误码，先核对角色、数据库是否就绪及版本 |
+| `MYSQL_FROZEN`、`MYSQL_WRITER_BUSY` | 核对当前是只读核验还是正式写入，确认是否有其他服务或作业持有写锁。不要强制解锁或盲目激活 |
+| `MYSQL_GENERATION_MISMATCH` 或密钥错误 | 保持停写，找回与当前数据库配套的代次、配置与密钥。改首装脚本或重生成密码不会更新已有卷中的账号 |
+| `MYSQL_EXTERNAL_TLS_REQUIRED` 或证书校验失败 | 对照服务器证书、主机名、信任库容器路径和各角色配置，保持身份校验开启 |
+| 网关返回 403 或 502 | 403 核对回环 Host、同源地址及团队授权。502 核对后端健康和迁移结果。先确认浏览器端口与实际映射一致 |
+| 模型保存成功但调用失败 | 核对上文的配置来源、出站许可、代理可达性、模型名称和供应商授权。保存成功只证明配置已写入 |

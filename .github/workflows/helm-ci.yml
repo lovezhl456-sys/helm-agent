@@ -19,13 +19,13 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: 检查公开输入与首次安装
+      - name: 检查公开输入、接口手册与首次安装
         run: |
           python3 -B .github/scripts/test_public.py
           python3 -B .github/scripts/check_public.py
           python3 -B helm/deploy/check-layout.py --require-tracked
           python3 -B helm/deploy/release.py --sources
-          python3 -B helm/deploy/tests/test_first_install.py
+          python3 -B -m unittest discover -s helm/deploy/tests
   regression:
     needs: public-inputs
     name: helm-${{ matrix.job }}

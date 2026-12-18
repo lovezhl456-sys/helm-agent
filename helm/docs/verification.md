@@ -1,32 +1,69 @@
 # 开发与验收
 
-[项目说明书](../README.md) · [用户手册](user-guide.md) · [部署手册](deployment/README.md) · [安全说明](../../SECURITY.md)
+[项目说明书](../README.md) · [用户手册](user-guide.md) · [代码导读](code-map.md) · [部署手册](deployment/README.md) · [安全说明](../../SECURITY.md)
 
-## 最短路径
+## 从干净检出开始
 
-在 Git 仓库根目录准备 Python 3.12、JDK 21、Maven 3.9。确认终端能运行 java、mvn 和 python3，构建期间允许访问 Maven 仓库。
+以下命令均从 Git 仓库根目录运行。根据工作内容选择一条路径。检查文档不需要 JDK、Docker 或模型凭据。
+
+### 修改文档、接口或部署脚本
+
+准备 Python 3.12 和 Git。新增的文档和源码要先加入 Git 索引，才能通过严格的文件检查。
+
+~~~sh
+python3 -B helm/deploy/check-layout.py --require-tracked
+python3 -B -m unittest discover -s helm/deploy/tests
+~~~
+
+布局检查会解析相对链接、标题锚点、页面资源与镜像构建输入。文档单测把[质量接口表](../backend/specs/009-agent-quality-loop/contracts/api.md)与控制器逐条比对，校验编号、路径、方法、成功状态码和受信入口，并用 `list` 核对下文的检查 ID。首装测试用 Docker 替身，无法证明容器已经启动。
+
+### 第一次跑后端
+
+使用 JDK 21、Maven 3.9、Python 3.12 和 Git。先用 Maven 构建，允许按需下载依赖。验收脚本日常使用 Maven 的离线模式，空缓存时直接执行 `quick` 会报缺依赖。
+
+~~~sh
+mvn -B -ntp -f helm/backend/pom.xml package
+python3 -B helm/deploy/verify.py quick --built
+~~~
+
+`--built` 只复用当前的 `helm/backend/target/model-ui-service.jar`。仅在刚用相同源码构建并且依赖未变时使用。日常修改后运行 `python3 -B helm/deploy/verify.py quick`，它会先离线重建。依赖改变后再执行一次上面的两步。
+
+快速检查在一个隔离服务中核对审批与派发、API 结果和会话变量、指标分母、冲突评分、无效证据五类行为。结果写入 `helm/backend/target/verify/latest.md` 和同目录的 `latest.json`。下一次执行会覆盖摘要，请勿在同一检出中并发运行两个验收命令。
+
+## 按改动选测试
+
+`list` 列出 R01–R17 的案例，`list --job` 列出指定作业的检查 ID、源文件与额外依赖。两者都不会启动服务。
 
 ~~~sh
 python3 -B helm/deploy/verify.py list
-python3 -B helm/deploy/verify.py quick
+python3 -B helm/deploy/verify.py list --job quality
 ~~~
 
-快速检查在一个隔离服务里验证审批与派发、API 结果和会话变量、指标分母、冲突评分、无效证据五类行为。执行结果保存在 helm/backend/target/verify/latest.md 和同目录的 latest.json。下一次执行会覆盖摘要。要对照两次结果，请先将上一次报告留在仓库外。
+| 改动 | 从仓库根目录执行 | 重点验证 |
+| --- | --- | --- |
+| 审批与恢复 | `python3 -B helm/deploy/verify.py quick --case R01` | 继续或重试不会重复派发 |
+| 模型接入 | `python3 -B helm/deploy/verify.py full --check ci.implementation.model_settings --check ci.implementation.tool_call_compat` | 配置读回、协议与工具回执 |
+| 分流和回放 | `python3 -B helm/deploy/verify.py full --check ci.quality.us7 --check ci.quality.responses_replay` | 分组稳定性、实际曝光、同轮多次调用的顺序 |
+| 请求日志 | `python3 -B helm/deploy/verify.py full --check ci.phase1.phase1_trace` | 返回列表后焦点和滚动位置，需浏览器 |
+| 售后订单 | `python3 -B helm/deploy/verify.py full --check ci.phase1.quality_aftercare_matrix` | 查单次数、回调和重试，需 Docker 和 MySQL 镜像 |
+| 桌面操作 | `python3 -B helm/deploy/verify.py full --job product` | Agent 编辑、画布与资源管理，需浏览器及临时库 |
+| 版本管理 | `python3 -B helm/deploy/verify.py full --job versions` | 草稿、恢复、审批，需浏览器及临时库 |
 
-| 目标 | 命令 |
+`full` 不带筛选会尝试全部作业，其中包含平台专用检查。GitHub Actions 分别在 Linux 与 macOS 运行。若在单机上缺少某个运行时，报告会列出未验证的范围。
+
+### 失败后怎么处理
+
+| 现象 | 下一步 |
 | --- | --- |
-| 只测指定的操作 | python3 -B helm/deploy/verify.py quick --case R01 |
-| 运行售后订单矩阵 | python3 -B helm/deploy/verify.py full --check ci.phase1.quality_aftercare_matrix |
-| 验证桌面编排与资源管理 | python3 -B helm/deploy/verify.py full --job product |
-| 版本管理 | python3 -B helm/deploy/verify.py full --job versions |
-| 完整回归 | python3 -B helm/deploy/verify.py full |
-| 重跑上次未通过或未执行的项目 | python3 -B helm/deploy/verify.py failed |
+| 退出码 0 | 所选检查通过，或没有待重跑项。核对报告里的检查 ID 与范围 |
+| 退出码 1 | 有检查失败。按报告中的脚本和提示定位，修复后执行 `python3 -B helm/deploy/verify.py failed` |
+| 退出码 2 | 先看命令行参数和报告。缺依赖、平台不适用或中断时，补齐条件后重新执行原命令 |
 
-退出码 0 表示本次选择的检查通过，或没有待重跑的检查。1 表示存在失败。2 表示缺依赖、平台不适用、检查未完成或参数错误。请同时核对命令选择的范围。只在刚刚用相同源码构建、依赖未变时使用 --built。
+`failed` 只重跑上次报告中状态为 `failed` 的检查。它保留其余未完成项，不会自动补跑 `missing`、`unsupported` 或 `pending`。如果服务包在验收期间被其他构建替换，请用同一份源码和服务包从头重跑相关检查。
 
 ## 扩展检查
 
-以下命令按需执行。完整回归还要准备 Docker、MySQL 8.4 临时镜像、Node.js、Playwright、Chromium、OpenSSL、本地 BGE 和原生 Python 函数运行时。请使用独立测试环境。浏览器以无头模式运行，第一次安装依赖和下载模型权重需要网络访问。
+根据所选作业准备本机 Docker、MySQL 8.4 临时镜像、Node.js、Playwright、Chromium、OpenSSL、本地 BGE 和原生 Python 函数运行时。请使用独立测试环境。浏览器以无头模式运行，第一次安装依赖和下载模型权重需要网络访问。
 
 ~~~sh
 docker pull mysql:8.4
@@ -47,15 +84,14 @@ sh helm/backend/deploy/function-runtime.sh
 已构建后端且浏览器环境就绪时，可单独验证售后请求、节点、回归和版本采用。
 
 ~~~sh
-cd helm/backend
-python3 -B tests/browser_execution_journey.py --check
+python3 -B helm/backend/tests/browser_execution_journey.py --check
 ~~~
 
 验证时使用临时数据库与本地可控应答，分别覆盖正常和降级请求。自动化不会给出在线模型的真实答复质量。涉及外部平台的样例只做本地接口契约核对。不要把真实凭据交给测试程序。
 
 ## 持续集成
 
-[GitHub Actions 配置](../../.github/workflows/helm-ci.yml)先检查公开输入、构建清单和新装流程，再把测试拆为以下作业。推送、拉取请求及手动触发均可运行。镜像联测另由手动执行或标签触发。
+[GitHub Actions 配置](../../.github/workflows/helm-ci.yml)先检查公开输入、接口文档、构建清单和首装流程，再把测试拆为以下作业。推送、拉取请求及手动触发均可运行。镜像联测另由手动执行或标签触发。
 
 | 作业 | 重点 |
 | --- | --- |
