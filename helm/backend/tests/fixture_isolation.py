@@ -1,16 +1,40 @@
 """验收启动器只允许绑定的模型替身。外部地址使用无效域名，反例无真实凭据。"""
+from contextlib import closing
 from copy import deepcopy
+from http.client import HTTPConnection
 from pathlib import Path
 from unittest.mock import patch
 import json
 import os
 import sys
 
+from authoring_fixture import AuthoringFixture
 from runtime_support import ROOT, Mock, Runtime, model_graph
 from quality_provider_evidence import live
 
 
+def check_mcp_connection():
+    """直接检查空通知的连接约定，不依赖线程调度或固定等待时间。"""
+    with closing(AuthoringFixture()) as tool:
+        headers = {"Authorization": "Bearer test-mcp-credential", "Content-Type": "application/json"}
+
+        def post(payload, expected_status):
+            with closing(HTTPConnection(*tool.server.server_address, timeout=5)) as client:
+                client.request("POST", "/mcp", json.dumps(payload), headers)
+                with client.getresponse() as response:
+                    assert response.status == expected_status
+                    assert response.getheader("Connection", "").lower() == "close", payload["method"]
+                    return response.headers, response.read()
+
+        init, body = post({"jsonrpc": "2.0", "id": 1, "method": "initialize"}, 200)
+        headers["Mcp-Session-Id"] = init["Mcp-Session-Id"]
+        headers["MCP-Protocol-Version"] = json.loads(body)["result"]["protocolVersion"]
+        _, body = post({"jsonrpc": "2.0", "method": "notifications/initialized"}, 202)
+        assert body == b"" and not tool.calls
+
+
 def run():
+    check_mcp_connection()
     with patch.dict(os.environ, {"HELM_FIXTURES_ONLY":"1"}):
         try:
             live(Path("/never-open-this-file"), "deepseek/deepseek-flash")

@@ -31,12 +31,21 @@ class AuthoringFixture:
         self.echo={"name":"echo","description":"重复输入文本","inputSchema":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"]}}
         class Handler(BaseHTTPRequestHandler):
             def log_message(self,*args):pass
-            def reply(self,status,value=None,sid=None,sse=False):
-                raw=b"" if value is None else json.dumps(value,ensure_ascii=False).encode()
-                if sse:raw=b": keepalive\r\n\r\nid: start\r\ndata:\r\n\r\nevent: message\r\ndata: "+raw+b"\r\n\r\n"
-                self.send_response(status);self.send_header("Content-Type","text/event-stream" if sse else "application/json")
-                if sid:self.send_header("Mcp-Session-Id",sid)
-                self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw)
+            def reply(self, status, value=None, sid=None, sse=False):
+                raw = b"" if value is None else json.dumps(value, ensure_ascii=False).encode()
+                if sse:
+                    raw = b": keepalive\r\n\r\nid: start\r\ndata:\r\n\r\nevent: message\r\ndata: " + raw + b"\r\n\r\n"
+
+                self.send_response(status)
+                # 替身每次只处理一个请求。即使 202 没有正文，也要在客户端归还连接前明确告知关闭。
+                self.send_header("Connection", "close")
+                self.send_header("Content-Type", "text/event-stream" if sse else "application/json")
+                if sid:
+                    self.send_header("Mcp-Session-Id", sid)
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
             def do_DELETE(self):
                 sid=self.headers.get("Mcp-Session-Id");outer.sessions.discard(sid);self.reply(200)
             def do_POST(self):

@@ -30,12 +30,16 @@ def tools_and_parallel(lab):
         d=lab.wait(turn["runId"])
         assert d["request"]["status"]=="succeeded",d["request"]
         assert len({c["targetId"] for c in d["calls"] if c["type"]=="knowledge"})==2
-        calls=[c for c in d["calls"] if c["type"]=="mcp"]
-        assert [c["attempt"] for c in calls]==[1,2,1],calls
-        assert [c["selectedAttempt"] for c in calls]==[False,True,True]
-        assert len({c["callId"] for c in calls})==2 and len(tool.calls)==2
-        assert calls[0]["result"]["delivery"]=="notSent"
-        assert calls[0]["providerCallId"]==calls[1]["providerCallId"]!=calls[2]["providerCallId"]
+        calls = [c for c in d["calls"] if c["type"] == "mcp"]
+        # 首次握手失败可重试。两个业务调用各派发一次，失败时只打印诊断字段。
+        attempts = [(c["attempt"], c["status"], (c.get("error") or {}).get("code")) for c in calls]
+        assert [c["attempt"] for c in calls] == [1, 2, 1], (attempts, tool.methods)
+        assert [c["selectedAttempt"] for c in calls] == [False, True, True]
+        assert len({c["callId"] for c in calls}) == 2 and len(tool.calls) == 2
+        assert tool.methods.count("initialize") == 3, tool.methods
+        assert tool.methods.count("notifications/initialized") == 2, tool.methods
+        assert calls[0]["result"]["delivery"] == "notSent"
+        assert calls[0]["providerCallId"] == calls[1]["providerCallId"] != calls[2]["providerCallId"]
         rounds=[c for c in d["calls"] if c["nodeId"]=="answer" and c["type"]=="llm"]
         assert [c["round"] for c in rounds]==[1,2]
         assert rounds[0]["input"]["tools"][0]["function"]["description"]==tool.echo["description"]
