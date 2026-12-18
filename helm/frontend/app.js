@@ -24,18 +24,24 @@
   const storageKey = "model-ui.workflow.v1";
   const httpPage = /^https?:$/.test(location.protocol);
   const route=new URLSearchParams(location.search);
-  const workflowListURL="./workflows.html"+ModelWorkspace.params({q:route.get("listQ"),kind:route.get("listKind"),type:route.get("listType"),
-    category:route.get("listCategory"),sort:route.get("listSort"),size:route.get("listSize"),page:route.get("listPage"),
-    focus:route.has("listPage")?route.get("workflow"):null});
-  const generalNodes=new Set(["start","end","llm","branch","classify","merge","prompt","text","variable"]);
-  for(const link of document.querySelectorAll('a[href="./workflows.html"]'))link.href=workflowListURL;
-  const runRequested=httpPage&&route.has("run");
-  const linkedRun=runRequested?route.get("run"):null;
-  const workflowId=httpPage&&!runRequested?route.get("workflow"):null;
-  const targetNode=route.get("node");
-  const targetEdge=route.get("edge");
-  const remote=new window.ModelBackendRuns(workflowId?"."+workflowId:linkedRun?".snapshot."+linkedRun:"",workflowId);
-  const managed=workflowId?new window.ManagedWorkflowEditor(workflowId,workspaceState):null;
+  const workflowListURL = "./workflows.html" + ModelWorkspace.params({
+    q: route.get("listQ"), kind: route.get("listKind"), type: route.get("listType"),
+    category: route.get("listCategory"), sort: route.get("listSort"),
+    size: route.get("listSize"), page: route.get("listPage"),
+    focus: route.has("listPage") ? route.get("workflow") : null
+  });
+  const generalNodes = new Set(["start", "end", "llm", "branch", "classify", "merge", "prompt", "text", "variable"]);
+  for (const link of document.querySelectorAll('a[href="./workflows.html"]')) link.href = workflowListURL;
+
+  // 显式传入 run 就进入快照入口。空编号也要报错，避免意外回退到可编辑草稿。
+  const runRequested = httpPage && route.has("run");
+  const linkedRun = runRequested ? route.get("run") : null;
+  const workflowId = httpPage && !runRequested ? route.get("workflow") : null;
+  const targetNode = route.get("node");
+  const targetEdge = route.get("edge");
+  const cacheSuffix = workflowId ? "." + workflowId : (linkedRun ? ".snapshot." + linkedRun : "");
+  const remote = new window.ModelBackendRuns(cacheSuffix, workflowId);
+  const managed = workflowId ? new window.ManagedWorkflowEditor(workflowId, workspaceState) : null;
   if (window.parent !== window && managed) {
     window.modelUIResourceBeforeClose = async () => {
       if(managed.locked)return true;
@@ -54,7 +60,10 @@
   if(linkedRun)runMode="backend";
   let healthNote = "";
   let modelProfiles=[], defaultModel="";
-  const serverStates = {queued:"queued",pending:"pending",running:"running",waiting_approval:"waiting",succeeded:"done",failed:"failed",cancelled:"stopped",skipped:"skipped"};
+  const serverStates = {
+    queued: "queued", pending: "pending", running: "running", waiting_approval: "waiting",
+    succeeded: "done", failed: "failed", cancelled: "stopped", skipped: "skipped"
+  };
   const labels = {
     idle: "待运行", queued:"排队中", submitting:"提交中", loading:"读取中", pending:"未开始",
     running: "运行中",
@@ -154,37 +163,78 @@
   }
   function viewGraph() { return session?.remote && session.graph ? session.graph : graph; }
   function readOnly() { return Boolean(linkedRun || session?.remote && session.graph); }
-  function workspaceState(kind,message,detail=""){
-    if(kind==="locked"){
-      window.helmSessionChanged=true;
-      remote.detach();remote.clearPending();session?.controller?.abort();session?.debug?.dispose();
-      graph=null;selection=null;session=null;panelMode=null;testInput="";past.length=future.length=0;
-      for(const dialog of document.querySelectorAll("dialog")){if(dialog.open)dialog.close();dialog.remove();}
-      studio.hidden=true;studio.inert=true;studio.replaceChildren();
-      $(".top-actions").inert=true;
-      document.title="画布需要重新载入 · Helm";
-      kind="missing";
+  function lockWorkspace() {
+    // 账号变化时同时清掉运行、历史栈和可见内容，避免新成员看到上一人的数据。
+    window.helmSessionChanged = true;
+    remote.detach();
+    remote.clearPending();
+    session?.controller?.abort();
+    session?.debug?.dispose();
+    graph = null;
+    selection = null;
+    session = null;
+    panelMode = null;
+    testInput = "";
+    past.length = future.length = 0;
+    for (const dialog of document.querySelectorAll("dialog")) {
+      if (dialog.open) dialog.close();
+      dialog.remove();
     }
-    setSaved(kind==="saved",message);
-    const show=kind==="offline"||kind==="conflict"||kind==="missing";
-    $("#workspace-notice").hidden=!show;$("#workspace-message").textContent=detail||message;
-    $("#reload-definition").hidden=kind!=="conflict"&&kind!=="missing";
-    $("#copy-definition").hidden=kind!=="conflict"||!managed?.pending;
+    studio.hidden = true;
+    studio.inert = true;
+    studio.replaceChildren();
+    $(".top-actions").inert = true;
+    document.title = "画布需要重新载入 · Helm";
   }
+
+  function workspaceState(kind, message, detail = "") {
+    if (kind === "locked") {
+      lockWorkspace();
+      kind = "missing";
+    }
+    setSaved(kind === "saved", message);
+    $("#workspace-notice").hidden = !["offline", "conflict", "missing"].includes(kind);
+    $("#workspace-message").textContent = detail || message;
+    $("#reload-definition").hidden = kind !== "conflict" && kind !== "missing";
+    $("#copy-definition").hidden = kind !== "conflict" || !managed?.pending;
+  }
+
   function returnToDraft() {
-    if(linkedRun){
-      const href=session?.workflowAvailable?ModelWorkspace.workflowURL(session.workflowId,selection?.kind==="node"?selection.id:targetNode):workflowListURL;
-      remote.detach();location.assign(href);return;
+    if (linkedRun) {
+      const node = selection?.kind === "node" ? selection.id : targetNode;
+      const href = session?.workflowAvailable ? ModelWorkspace.workflowURL(session.workflowId, node) : workflowListURL;
+      remote.detach();
+      location.assign(href);
+      return;
     }
-    clearSession(); selection=null; redraw(); resetInput(); closePanel(); openPanel("run");
+    clearSession();
+    selection = null;
+    redraw();
+    resetInput();
+    closePanel();
+    openPanel("run");
   }
+
+  function snapshotLabels() {
+    if (!linkedRun || !session?.workflowId) return [];
+    const labels = [session.workflowRevision ? "修订 " + session.workflowRevision : "修订未知"];
+    if (!session.workflowAvailable) labels.push("原画布已删除");
+    else if (session.liveRevisionUnknown) labels.push("当前修订待核实");
+    else if (session.currentWorkflow?.revision && session.currentWorkflow.revision !== session.workflowRevision) {
+      labels.push("当前修订 " + session.currentWorkflow.revision);
+    }
+    return labels;
+  }
+
   function counts() {
-    const view=viewGraph(),locked=readOnly(),general=view.workflowType==="general";
-    const source=linkedRun&&session?.workflowId ? [
-      session.workflowRevision?"修订 "+session.workflowRevision:"修订未知",
-      !session.workflowAvailable?"原画布已删除":session.liveRevisionUnknown?"当前修订待核实":session.currentWorkflow?.revision&&session.currentWorkflow.revision!==session.workflowRevision?"当前修订 "+session.currentWorkflow.revision:""
-    ].filter(Boolean).join(" · ")+" · " : "";
-    $("#graph-count").textContent = `${locked ? "运行快照 · 只读 · "+source : ""}${general?"通用 · system."+view.outputKey+" · ":""}${view.nodes.length} 个节点 · ${view.edges.length} 条连线`;
+    const view = viewGraph();
+    const locked = readOnly();
+    const general = view.workflowType === "general";
+    const parts = [];
+    if (locked) parts.push("运行快照", "只读", ...snapshotLabels());
+    if (general) parts.push("通用", "system." + view.outputKey);
+    parts.push(view.nodes.length + " 个节点", view.edges.length + " 条连线");
+    $("#graph-count").textContent = parts.join(" · ");
     if (locked || document.activeElement !== $("#flow-name")) $("#flow-name").value = view.name;
     $("#flow-name").readOnly=locked;
     $("#back-draft").hidden=!locked && !(session?.remote && session.runId);
@@ -317,7 +367,12 @@
     list.replaceChildren();
     let count = 0;
     for (const group of groups) {
-      const entries = Object.entries(types).filter(([type, t]) => t.group===group && (!general||generalNodes.has(type)) && (type!=="branch"||general||graph.nodes.some(n=>n.type==="branch")) && `${type} ${t.title} ${t.desc} ${group}`.toLowerCase().includes(q));
+      const entries = Object.entries(types).filter(([type, spec]) => {
+        if (spec.group !== group || (general && !generalNodes.has(type))) return false;
+        // 保留已有条件节点的旧图入口，新 Agent 图在连线上配置路由。
+        if (type === "branch" && !general && !graph.nodes.some(node => node.type === "branch")) return false;
+        return `${type} ${spec.title} ${spec.desc} ${group}`.toLowerCase().includes(q);
+      });
       if (!entries.length) continue;
       list.append(el("h3", "", group));
       for (const [type, t] of entries) {
@@ -340,7 +395,28 @@
     $("#node-type-count").textContent = count;
     if (!count) list.append(el("p", "empty", "没有匹配的节点。"));
   }
-  function addNode(type, x, y, edgeId, segment=0, origin=null) {
+  function insertOnEdge(draft, node, edgeId, segment) {
+    const at = draft.edges.findIndex(edge => edge.id === edgeId);
+    if (at < 0 || !FlowKit.canInsertOnEdge(node.type)) throw Error("目标连线已变化，请重新拖入。");
+    const edge = draft.edges[at];
+    const points = edge.points || [];
+
+    // 原出口仍控制选路和暂停。插入点只切分路径，后半段从新节点的单一出口开始。
+    const incoming = {
+      id: id("e"), from: edge.from, port: edge.port, to: node.id,
+      points: points.slice(0, segment)
+    };
+    if (edge.route) incoming.route = edge.route;
+    if (edge.breakpoint) incoming.breakpoint = edge.breakpoint;
+    const outgoing = {
+      id: id("e"), from: node.id, port: ports(node.type)[0].id, to: edge.to,
+      points: points.slice(segment)
+    };
+    draft.edges.splice(at, 1, incoming, outgoing);
+    window.WireLabRenderers?.openInsertionSpace(draft, edge, node.id, canvas.mobile);
+  }
+
+  function addNode(type, x, y, edgeId, segment = 0, origin = null) {
     if (readOnly()) return;
     if(graph.workflowType==="general"&&!generalNodes.has(type)){notify("此节点不可用于通用工作流。");return;}
     closeLibrary();
@@ -356,20 +432,13 @@
     const node = makeNode(type, id("n"), x, y);
     if (mutate(g => {
       g.nodes.push(node);
-      if(origin){
-        const link=origin.kind==="out"?{from:origin.node,port:origin.port,to:node.id}:{from:node.id,port:ports(node.type)[0].id,to:origin.node};
-        g.edges.push({id:id("e"),...link});
+      if (origin) {
+        const link = origin.kind === "out"
+          ? {from: origin.node, port: origin.port, to: node.id}
+          : {from: node.id, port: ports(node.type)[0].id, to: origin.node};
+        g.edges.push({id: id("e"), ...link});
       }
-      if (edgeId) {
-        const at = g.edges.findIndex(edge => edge.id === edgeId);
-        if (at < 0 || !FlowKit.canInsertOnEdge(type)) throw Error("目标连线已变化，请重新拖入。");
-        const edge = g.edges[at];
-        const points=edge.points||[];
-        g.edges.splice(at,1,
-          {id:id("e"),from:edge.from,port:edge.port,to:node.id,points:points.slice(0,segment),...(edge.route?{route:edge.route}:{}),...(edge.breakpoint?{breakpoint:edge.breakpoint}:{})},
-          {id:id("e"),from:node.id,port:ports(type)[0].id,to:edge.to,points:points.slice(segment)});
-        window.WireLabRenderers?.openInsertionSpace(g,edge,node.id,canvas.mobile);
-      }
+      if (edgeId) insertOnEdge(g, node, edgeId, segment);
     }, {
       next: {
         kind: "node",
@@ -456,7 +525,12 @@
     });
     document.addEventListener("keydown", e => {
       if (!drag) return;
-      if (e.key === "Escape") {e.preventDefault();e.stopImmediatePropagation();finish();return;}
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        finish();
+        return;
+      }
       if (drag.pointer !== null) return;
       if (e.key === "Tab") {finish();return;}
       const arrows = {ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
@@ -685,7 +759,11 @@
     body.append(intro, el("p", "node-description", spec.desc));
     if (readOnly()) {
       body.append(dataBlock("快照中的节点配置",node.config));
-      const data=el("div");data.id="node-data";body.append(data);showRecord(data,node);return;
+      const data = el("div");
+      data.id = "node-data";
+      body.append(data);
+      showRecord(data, node);
+      return;
     }
     const tabs = el("div", "panel-tabs");
     for (const [key, label] of [["config", "配置"], ["data", "运行数据"]]) {
@@ -742,7 +820,9 @@
     if(["recall","flowSlot"].includes(node.type)) NodeAssets.composition(body,node,updateConfig);
     if (["function","api","knowledge"].includes(node.type)) NodeAssets.resource(body,graph,node,updateConfig);
     for (const f of spec.fields) {
-      if(f.kind==="asset"||(node.type==="knowledge"&&f.key==="collection"&&node.config.libraryId)||(graph.workflowType==="general"&&node.type==="variable"&&f.key==="scope"))continue;
+      if (f.kind === "asset") continue;
+      if (node.type === "knowledge" && f.key === "collection" && node.config.libraryId) continue;
+      if (graph.workflowType === "general" && node.type === "variable" && f.key === "scope") continue;
       const input = f.kind === "select" ? selectControl(f.choices) : el(f.kind === "area" ? "textarea" : "input");
       if (input.tagName === "INPUT") input.type = "text";
       if (input.tagName === "TEXTAREA") input.rows = 2;
@@ -763,9 +843,13 @@
         });
       }
       const field = formField(f.label, input);
-      if(node.type==="llm" && ["instruction","template"].includes(f.key)) NodeAssets.prompt(field,input,graph,node);
-      else if(node.type==="branch"&&f.key==="field")NodeAssets.variables(field,input,graph,node,false);
-      else if(f.kind==="area"&&["template","query","argument","inputTemplate","source","value","message"].includes(f.key))NodeAssets.variables(field,input,graph,node,true);
+      if (node.type === "llm" && ["instruction", "template"].includes(f.key)) {
+        NodeAssets.prompt(field, input, graph, node);
+      } else if (node.type === "branch" && f.key === "field") {
+        NodeAssets.variables(field, input, graph, node, false);
+      } else if (f.kind === "area" && ["template", "query", "argument", "inputTemplate", "source", "value", "message"].includes(f.key)) {
+        NodeAssets.variables(field, input, graph, node, true);
+      }
       controls[f.key] = field;
       body.append(field);
       if (node.type === "branch" && f.key === "operator") input.addEventListener("change", () => {
@@ -779,8 +863,12 @@
       else delete cfg.onError;
     }));
     if (node.type === "branch") controls.match.hidden = node.config.operator === "exists";
-    if(spec.fields.some(f=>f.kind==="area"&&f.key!=="sample"&&f.key!=="rules"))body.append(el("p","field-help",
-      graph.workflowType==="general"?"模板可引用 {{question}}、{{text}} 和 {{vars.key}}。":"模板可引用 {{question}}、{{vars.key}}、{{session.key}}、{{message.key}} 和已启用的系统变量（例如 {{system.rewrite}}）。"));
+    if (spec.fields.some(f => f.kind === "area" && f.key !== "sample" && f.key !== "rules")) {
+      const help = graph.workflowType === "general"
+        ? "模板可引用 {{question}}、{{text}} 和 {{vars.key}}。"
+        : "模板可引用 {{question}}、{{vars.key}}、{{session.key}}、{{message.key}} 和已启用的系统变量（例如 {{system.rewrite}}）。";
+      body.append(el("p", "field-help", help));
+    }
     if(node.type==="variable"&&graph.workflowType!=="general")body.append(el("p","field-help","会话变量在同一 Agent 会话的后续消息中可用，消息变量仅在当前轮可用。"));
     if (node.type === "llm") body.append(el("p", "field-help", "后端执行会向已配置的模型发送展开后的消息。本地回放使用上游文本。"));
     body.append(el("hr", "section-rule"), el("h3", "", "节点连线"));
@@ -915,7 +1003,9 @@
     try {
       const info=known||await remote.health();
       modelProfiles=info.models||[];defaultModel=info.defaultModel||"";
-      healthNote=info.modelConfigError || (info.modelConfigured ? "服务已就绪 · "+modelProfiles.filter(m=>m.configured).length+" 个模型已配置" : "服务已就绪 · 尚未配置模型，确定性节点可运行");
+      healthNote = info.modelConfigError || (info.modelConfigured
+        ? "服务已就绪 · " + modelProfiles.filter(m => m.configured).length + " 个模型已配置"
+        : "服务已就绪 · 尚未配置模型，确定性节点可运行");
     } catch(e) {healthNote=e.message;}
     if(!graph)return;
     const label=$("#backend-health");if(label)label.textContent=healthNote;
@@ -944,134 +1034,278 @@
           list.append(btn(title,"link-row",()=>linkedRun?location.assign(ModelWorkspace.runURL(row.runId)):observe(row.runId),"history"));
         }
         if(result.nextCursor){
-          const more=btn("查看更多","flat",()=>{more.remove();void loadHistory(result.nextCursor);});list.append(more);
+          const more = btn("查看更多", "flat", () => {
+            more.remove();
+            void loadHistory(result.nextCursor);
+          });
+          list.append(more);
         }
         if(!list.childElementCount)list.append(el("p","field-help","尚无后端运行。"));
       }catch(e){list.replaceChildren(el("p","error-box",e.message));}
     }
     history.addEventListener("toggle",()=>{if(history.open)void loadHistory(null);});
   }
-  function newRemote(state){
-    return {remote:true,state,records:Object.create(null),taken:new Set(),outputs:[],review:null,details:new Map(),connection:"",error:"",runId:null,graph:null};
+  function newRemote(state) {
+    return {
+      remote: true, state, records: Object.create(null), taken: new Set(),
+      outputs: [], review: null, details: new Map(),
+      connection: "", error: "", runId: null, graph: null
+    };
   }
-  function inaccessibleRun(error){
-    const denied=[401,403].includes(error.status),gone=[404,410].includes(error.status);
-    const text=denied?"当前无权查看这次运行，请核对成员身份。":gone?"找不到这次运行，记录可能已经过期。":"读取运行快照失败。"+error.message;
-    remote.detach();studio.hidden=true;studio.inert=true;$("#open-run").hidden=true;
-    if(session){
-      clearSession();graph=null;selection=null;
+
+  function inaccessibleRun(error) {
+    let text;
+    if ([401, 403].includes(error.status)) text = "当前无权查看这次运行，请核对成员身份。";
+    else if ([404, 410].includes(error.status)) text = "找不到这次运行，记录可能已经过期。";
+    else text = "读取运行快照失败。" + error.message;
+
+    remote.detach();
+    studio.hidden = true;
+    studio.inert = true;
+    $("#open-run").hidden = true;
+    if (session) {
+      clearSession();
+      graph = null;
+      selection = null;
       studio.replaceChildren();
     }
-    document.title="运行快照不可用 · Helm";
-    workspaceState("missing","运行快照不可用",text);
-    const reload=$("#reload-definition");reload.hidden=false;
-    reload.textContent="重新读取";reload.onclick=()=>location.reload();
-    $("#editor-logs").href="./logs.html";
+    document.title = "运行快照不可用 · Helm";
+    workspaceState("missing", "运行快照不可用", text);
+    const reload = $("#reload-definition");
+    reload.hidden = false;
+    reload.textContent = "重新读取";
+    reload.onclick = () => location.reload();
+    $("#editor-logs").href = "./logs.html";
   }
-  function observe(id,s=newRemote("loading"),initial){
-    if(session!==s){clearSession();selection=null;session=s;redraw();}
-    s.runId=id;
-    s.debug??=new RunDebugger(s,canvas,showRecord,()=>panelMode==="selection"?selection:null,refreshRunLog);
-    if(managed)history.replaceState(null,"",ModelWorkspace.runURL(id));counts();openPanel("run");
-    void remote.watch(id,{
-      snapshot(snap){
-        if(session!==s)return;
-        const first=!s.graph;
-        s.graph=snap.graph;s.input=snap.input;s.state=serverStates[snap.run.status];s.outputs=snap.outputs;s.error=errorText(snap.error);
-        s.workflowId=snap.run.workflowId;s.workflowAvailable=snap.workflowAvailable;
-        s.workflowRevision=snap.run.workflowRevision;
-        if(first&&linkedRun===id&&s.workflowAvailable&&s.workflowId){
-          // 历史快照保持冻结。只在打开历史画布时独立读取当前修订，不替换当时图定义。
-          ModelWorkspace.list({q:s.workflowId,limit:1}).then(page=>{
-            if(s!==session)return;
-            s.currentWorkflow=page.items.find(item=>item.id===s.workflowId);
-            counts();
-          }).catch(()=>{if(s===session){s.liveRevisionUnknown=true;counts();}});
+
+  function loadCurrentRevision(run) {
+    // 仅为历史画布补充当前修订号，图定义始终以当时的运行快照为准。
+    ModelWorkspace.list({q: run.workflowId, limit: 1}).then(page => {
+      if (run !== session) return;
+      run.currentWorkflow = page.items.find(item => item.id === run.workflowId);
+      counts();
+    }).catch(() => {
+      if (run !== session) return;
+      run.liveRevisionUnknown = true;
+      counts();
+    });
+  }
+
+  function restorePendingActions(run, id, snapshot) {
+    run.review = null;
+    run.breakpoint = snapshot.pendingBreakpoint;
+    if (run.breakpoint) {
+      run.breakpoint.release = () => remoteAction(run, () => remote.release(id, snapshot.pendingBreakpoint.edgeId));
+    }
+    const approval = snapshot.pendingApproval;
+    if (!approval) return;
+    run.review = {
+      id: approval.approvalId,
+      message: approval.prompt,
+      context: {text: "读取待确认内容…"},
+      decide: yes => remoteAction(run, () => remote.decide(id, approval.approvalId, yes))
+    };
+
+    // 审批详情比事件流晚到时，不得覆盖下一次确认的内容。
+    const isCurrent = () => run === session && run.review?.id === approval.approvalId;
+    remote.detail(id, approval.nodeId).then(detail => {
+      if (!isCurrent()) return;
+      const values = Array.isArray(detail.input) ? detail.input : [detail.input];
+      run.review.context = {text: values.filter(Boolean).map(value => value.text).join("\n")};
+      syncRun();
+    }).catch(error => {
+      if (!isCurrent()) return;
+      run.review.context = {text: error.message};
+      syncRun();
+    });
+  }
+
+  function showFirstSnapshot(run, id) {
+    redraw();
+    if (panelMode === "run") drawPanel();
+    if (linkedRun === id && targetNode) {
+      if (focusLinkedNode(targetNode, "data")) return;
+      notify("这次运行没有指定的节点");
+    }
+    requestAnimationFrame(() => {
+      if (run !== session) return;
+      if (run.debug.play.follow && run.debug.selected && panelMode === "run") run.debug.focus(run.debug.selected);
+      else canvas.fit(true);
+    });
+  }
+
+  function applyRunSnapshot(run, id, snapshot) {
+    const first = !run.graph;
+    run.graph = snapshot.graph;
+    run.input = snapshot.input;
+    run.state = serverStates[snapshot.run.status];
+    run.outputs = snapshot.outputs;
+    run.error = errorText(snapshot.error);
+    run.workflowId = snapshot.run.workflowId;
+    run.workflowAvailable = snapshot.workflowAvailable;
+    run.workflowRevision = snapshot.run.workflowRevision;
+    if (first && linkedRun === id && run.workflowAvailable && run.workflowId) loadCurrentRevision(run);
+
+    // 断线恢复时全量替换节点和走过的连线，丢弃旧事件对应的详情。
+    run.connection = "";
+    run.taken = new Set(snapshot.takenEdges);
+    run.records = Object.create(null);
+    run.details.clear();
+    run.debug.recordKey = null;
+    const terminal = ["succeeded", "failed", "cancelled"].includes(snapshot.run.status);
+    for (const node of snapshot.nodes) {
+      run.records[node.nodeId] = {
+        id: node.nodeId,
+        state: terminal && node.state === "pending" ? "unreached" : serverStates[node.state],
+        note: node.note,
+        degraded: node.degraded === true,
+        error: errorText(node.error)
+      };
+    }
+    restorePendingActions(run, id, snapshot);
+    if (first) showFirstSnapshot(run, id);
+    void run.debug.restore();
+    syncRun();
+  }
+
+  function applyNodeEvent(run, event) {
+    const step = event.kind.slice("node.".length);
+    const nodeId = event.nodeId;
+    // 同一次执行的完成事件可能跟在降级事件之后。节点重新开始时才清掉降级标记。
+    const degraded = step === "degraded" || (step !== "started" && run.records[nodeId]?.degraded === true);
+    let state = serverStates[step];
+    if (step === "started") state = "running";
+    if (step === "degraded") state = "done";
+    run.records[nodeId] = {id: nodeId, state, note: event.data.note, degraded, error: errorText(event.data.error)};
+    run.details.delete(nodeId);
+    if (step === "started" && innerWidth <= 700 && panelMode === "run") {
+      canvas.reveal(nodeId, panel.getBoundingClientRect().top - canvas.getBoundingClientRect().top);
+    }
+  }
+
+  function applyRunEvent(run, event) {
+    if (event.kind === "edge.taken") run.taken.add(event.edgeId);
+    if (event.kind.startsWith("node.")) applyNodeEvent(run, event);
+    if (event.kind === "run.started") run.state = "running";
+    if (event.kind === "run.queued") run.state = "queued";
+    if (event.kind === "run.waiting_approval") run.state = "waiting";
+    if (event.kind.startsWith("mcp.") || event.kind === "model.continued") run.details.delete(event.nodeId);
+    run.debug.event(event);
+    syncRun();
+  }
+
+  function observe(id, run = newRemote("loading"), initial) {
+    if (session !== run) {
+      clearSession();
+      selection = null;
+      session = run;
+      redraw();
+    }
+    run.runId = id;
+    run.debug ??= new RunDebugger(run, canvas, showRecord, () => panelMode === "selection" ? selection : null, refreshRunLog);
+    if (managed) history.replaceState(null, "", ModelWorkspace.runURL(id));
+    counts();
+    openPanel("run");
+
+    // 换图、重试或返回草稿后，旧订阅不能再改动正在显示的运行。
+    void remote.watch(id, {
+      snapshot(snapshot) {
+        if (session === run) applyRunSnapshot(run, id, snapshot);
+      },
+      event(event) {
+        if (session === run) applyRunEvent(run, event);
+      },
+      unavailable(error) {
+        if (session !== run) return;
+        if (linkedRun) {
+          inaccessibleRun(error);
+          return;
         }
-        s.connection="";s.taken=new Set(snap.takenEdges);s.records=Object.create(null);
-        s.details.clear();s.debug.recordKey=null;
-        for(const n of snap.nodes)s.records[n.nodeId]={id:n.nodeId,state:n.state==="pending"&&["succeeded","failed","cancelled"].includes(snap.run.status)?"unreached":serverStates[n.state],note:n.note,degraded:n.degraded===true,error:errorText(n.error)};
-        s.review=null;
-        s.breakpoint=snap.pendingBreakpoint;
-        if(s.breakpoint)s.breakpoint.release=()=>remoteAction(s,()=>remote.release(id,snap.pendingBreakpoint.edgeId));
-        if(snap.pendingApproval){
-          const a=snap.pendingApproval;
-          s.review={id:a.approvalId,message:a.prompt,context:{text:"读取待确认内容…"},decide:yes=>remoteAction(s,()=>remote.decide(id,a.approvalId,yes))};
-          remote.detail(id,a.nodeId).then(d=>{
-            if(s!==session||s.review?.id!==a.approvalId)return;
-            const values=Array.isArray(d.input)?d.input:[d.input];s.review.context={text:values.filter(Boolean).map(v=>v.text).join("\n")};syncRun();
-          }).catch(e=>{if(s===session&&s.review?.id===a.approvalId){s.review.context={text:e.message};syncRun();}});
-        }
-        if(first){
-          redraw();if(panelMode==="run")drawPanel();
-          if(!(linkedRun===id&&targetNode&&focusLinkedNode(targetNode,"data"))){
-            if(linkedRun===id&&targetNode)notify("这次运行没有指定的节点");
-            requestAnimationFrame(()=>{
-              if(s!==session)return;
-              if(s.debug.play.follow && s.debug.selected && panelMode==="run")s.debug.focus(s.debug.selected);
-              else canvas.fit(true);
-            });
-          }
-        }
-        void s.debug.restore();
+        clearSession();
+        selection = null;
+        redraw();
+        drawPanel();
+        workspaceState("missing", "运行记录不可用", error.message);
+      },
+      connection(text) {
+        if (session !== run) return;
+        run.connection = text;
         syncRun();
-      },
-      event(e){
-        if(s!==session)return;
-        if(e.kind==="edge.taken")s.taken.add(e.edgeId);
-        if(e.kind.startsWith("node.")){
-          const key=e.kind.slice(5),degraded=key==="degraded"||key!=="started"&&s.records[e.nodeId]?.degraded===true;
-          s.records[e.nodeId]={id:e.nodeId,state:key==="degraded"?"done":serverStates[key],note:e.data.note,degraded,error:errorText(e.data.error)};
-          s.details.delete(e.nodeId);
-          if(key==="started")s.records[e.nodeId].state="running";
-          if(key==="started"&&innerWidth<=700&&panelMode==="run")canvas.reveal(e.nodeId,panel.getBoundingClientRect().top-canvas.getBoundingClientRect().top);
-        }
-        if(e.kind==="run.started")s.state="running";
-        if(e.kind==="run.queued")s.state="queued";
-        if(e.kind==="run.waiting_approval")s.state="waiting";
-        if(e.kind.startsWith("mcp.")||e.kind==="model.continued")s.details.delete(e.nodeId);
-        s.debug.event(e);
+      }
+    }, initial);
+  }
+
+  async function remoteAction(run, action) {
+    if (session !== run || run.action) return;
+    run.action = true;
+    syncRun();
+    try {
+      await action();
+      if (session === run) observe(run.runId, run);
+    } catch (error) {
+      if (session === run) {
+        notify(error.message);
+        observe(run.runId, run);
+      }
+    } finally {
+      if (session === run) {
+        run.action = false;
         syncRun();
-      },
-      unavailable(error){
-        if(session!==s)return;
-        if(linkedRun){inaccessibleRun(error);return;}
-        clearSession();selection=null;redraw();drawPanel();
-        workspaceState("missing","运行记录不可用",error.message);
-      },
-      connection(text){if(session===s){s.connection=text;syncRun();}}
-    },initial);
+      }
+    }
   }
-  async function remoteAction(s,action){
-    if(session!==s||s.action)return;
-    s.action=true;syncRun();
-    try{await action();if(session===s)observe(s.runId,s);}
-    catch(e){if(session===s){notify(e.message);observe(s.runId,s);}}
-    finally{if(session===s){s.action=false;syncRun();}}
+
+  async function runBackend(retry = false) {
+    if (!retry && remote.pending()) {
+      notify("请先处理上次尚未确认的提交");
+      return;
+    }
+    if (!testInput.trim() && !retry) {
+      notify("请输入测试问题");
+      return;
+    }
+    clearSession();
+    const run = newRemote("submitting");
+    session = run;
+    syncRun();
+    try {
+      // 重试沿用已经提交的请求，只有新运行需要先保存并绑定当前修订。
+      const binding = managed && !retry ? await managed.flush() : {};
+      if (session !== run) return;
+      const head = await remote.submit(graph, testInput, retry, binding);
+      if (session === run) observe(head.runId, run);
+    } catch (error) {
+      if (session !== run) return;
+      run.state = "failed";
+      run.error = errorText(error);
+      syncRun();
+    }
   }
-  async function runBackend(retry=false){
-    if(!retry&&remote.pending()){notify("请先处理上次尚未确认的提交");return;}
-    if(!testInput.trim()&&!retry){notify("请输入测试问题");return;}
-    clearSession();const s=newRemote("submitting");session=s;syncRun();
-    try{
-      const binding=managed&&!retry?await managed.flush():{};
-      if(session!==s)return;
-      const head=await remote.submit(graph,testInput,retry,binding);
-      if(session===s)observe(head.runId,s);
-    }catch(e){if(session===s){s.state="failed";s.error=errorText(e);syncRun();}}
-  }
-  function loadRemoteDetail(s,node,target){
-    const state=s.records[node.id]?.state, prior=s.details.get(node.id);
-    if(prior && prior.state===state){
-      if(prior.error)target.append(btn("重新读取节点详情","outline",()=>{s.details.delete(node.id);showRecord(target,node);}));
+
+  function loadRemoteDetail(run, node, target) {
+    const state = run.records[node.id]?.state;
+    const prior = run.details.get(node.id);
+    if (prior && prior.state === state) {
+      if (prior.error) {
+        target.append(btn("重新读取节点详情", "outline", () => {
+          run.details.delete(node.id);
+          showRecord(target, node);
+        }));
+      }
       return prior;
     }
-    const entry={state,loading:true};s.details.set(node.id,entry);
-    remote.detail(s.runId,node.id).then(value=>{entry.detail=value;}).catch(error=>{entry.error=error.message;}).finally(()=>{
-      entry.loading=false;
-      if(session!==s||s.details.get(node.id)!==entry)return;
-      for(const visible of body.querySelectorAll("#node-data,.debug-record")){
-        if(visible.dataset.record===node.id)showRecord(visible,node);
+
+    const entry = {state, loading: true};
+    run.details.set(node.id, entry);
+    remote.detail(run.runId, node.id).then(detail => {
+      entry.detail = detail;
+    }).catch(error => {
+      entry.error = error.message;
+    }).finally(() => {
+      entry.loading = false;
+      if (session !== run || run.details.get(node.id) !== entry) return;
+      for (const visible of body.querySelectorAll("#node-data,.debug-record")) {
+        if (visible.dataset.record === node.id) showRecord(visible, node);
       }
     });
     return entry;
@@ -1100,8 +1334,13 @@
       }));
     }
     const actions = el("div", "run-actions");
-    const start = btn(linkedRun?(session?.workflowAvailable?"打开当前画布":"工作流管理"):readOnly()?"回到草稿":"运行工作流", "primary", ()=>readOnly()?returnToDraft():run(), "play"),
-      stop = btn("停止", "outline", () => session?.remote?remoteAction(session,()=>remote.cancel(session.runId)):session?.controller.abort(), "stop");
+    const startLabel = linkedRun
+      ? (session?.workflowAvailable ? "打开当前画布" : "工作流管理")
+      : (readOnly() ? "回到草稿" : "运行工作流");
+    const start = btn(startLabel, "primary", () => readOnly() ? returnToDraft() : run(), "play");
+    const stop = btn("停止", "outline", () => session?.remote
+      ? remoteAction(session, () => remote.cancel(session.runId))
+      : session?.controller.abort(), "stop");
     start.id = "run-button";
     stop.id = "stop-button";
     actions.append(start, stop);
@@ -1145,14 +1384,25 @@
     if(session?.breakpoint){
       const bp=session.breakpoint,g=viewGraph(),name=id=>g.nodes.find(n=>n.id===id)?.name||id;
       const box=el("div","review-box edge-pause");
-      box.append(el("strong","","命中连线断点"),el("p","",name(bp.from)+" → "+name(bp.to)),dataBlock("连线传递的数据",JSON.stringify(bp.payload,null,2),true),btn("放行并继续","primary",bp.release,"play"));
+      box.append(
+        el("strong", "", "命中连线断点"),
+        el("p", "", name(bp.from) + " → " + name(bp.to)),
+        dataBlock("连线传递的数据", JSON.stringify(bp.payload, null, 2), true),
+        btn("放行并继续", "primary", bp.release, "play")
+      );
       box.querySelector("button:last-child").disabled=Boolean(session.action);
       pause.append(box);
     }
     if (session?.review) {
       const review = session.review,
         box = el("div", "review-box");
-      box.append(el("strong", "", "等待人工确认"), el("p", "", review.message), dataBlock("待确认内容", review.context.text, true), btn("通过并继续", "primary", () => review.decide(true), "check"), btn("拒绝", "danger", () => review.decide(false)));
+      box.append(
+        el("strong", "", "等待人工确认"),
+        el("p", "", review.message),
+        dataBlock("待确认内容", review.context.text, true),
+        btn("通过并继续", "primary", () => review.decide(true), "check"),
+        btn("拒绝", "danger", () => review.decide(false))
+      );
       results.append(box);
       box.querySelectorAll("button").forEach(b=>b.disabled=Boolean(session.action));
     }
@@ -1276,7 +1526,10 @@
     }
     else canvas.setTrace(session?.records || {}, session?.taken || new Set(),new Set(),Boolean(session));
     if (panelMode === "run") refreshRun();
-    if (panelMode === "selection" && nodeTab === "data" && $("#node-data") && selection?.kind === "node") showRecord($("#node-data"), viewGraph().nodes.find(n => n.id === selection.id));
+    if (panelMode === "selection" && nodeTab === "data" && selection?.kind === "node") {
+      const data = $("#node-data");
+      if (data) showRecord(data, viewGraph().nodes.find(n => n.id === selection.id));
+    }
   }
   function approve(s, node, context, message) {
     return new Promise((resolve, reject) => {
@@ -1352,7 +1605,10 @@
           if(signal.aborted){abort();return;}
           signal.addEventListener("abort",abort,{once:true});
           s.breakpoint={from:edge.from,to:edge.to,edgeId:edge.id,payload,release(){
-            signal.removeEventListener("abort",abort);s.breakpoint=null;syncRun();resolve();
+            signal.removeEventListener("abort", abort);
+            s.breakpoint = null;
+            syncRun();
+            resolve();
           }};
           openPanel("run");syncRun();
         }),
@@ -1390,19 +1646,51 @@
     },{next:{kind:"edge",id:edgeId},discharge:true}))
       notify("连线已改接，可撤销");
   });
-  function editBreakpoint(edge){
-    if(graph.workflowType==="general"){notify("通用工作流的连线使用普通连接，流向可由条件分支控制。");return;}
-    const dialog=$("#edge-break-dialog"),form=dialog.querySelector("form"),fields=form.elements;
-    const rule=edge.breakpoint||{mode:"always"};
-    dialog.querySelector(".break-route").textContent=[edge.from,edge.to].map(id=>graph.nodes.find(n=>n.id===id).name).join(" → ");
-    fields.mode.value=rule.mode;fields.field.value=rule.field||"text";fields.op.value=rule.op||"eq";fields.value.value=rule.value||"";
-    const error=dialog.querySelector(".break-error"),remove=dialog.querySelector("[data-remove]");
-    error.textContent="";remove.hidden=!edge.breakpoint;
-    function update(){form.querySelector("fieldset").hidden=fields.mode.value==="always";fields.value.parentElement.hidden=fields.op.value==="exists";}
-    function save(rule){canvas.send("edit",{action:"set-breakpoint",edgeId:edge.id,rule});dialog.close();}
-    fields.mode.onchange=fields.op.onchange=update;update();
-    form.onsubmit=e=>{e.preventDefault();try{save(FlowKit.breakpointRule({mode:fields.mode.value,field:fields.field.value.trim(),op:fields.op.value,value:fields.value.value}));}catch(ex){error.textContent=ex.message;}};
-    remove.onclick=()=>save(null);dialog.querySelector("[data-close]").onclick=()=>dialog.close();dialog.showModal();
+  function editBreakpoint(edge) {
+    if (graph.workflowType === "general") {
+      notify("通用工作流的连线使用普通连接，流向可由条件分支控制。");
+      return;
+    }
+    const dialog = $("#edge-break-dialog");
+    const form = dialog.querySelector("form");
+    const fields = form.elements;
+    const rule = edge.breakpoint || {mode: "always"};
+    const error = dialog.querySelector(".break-error");
+    const remove = dialog.querySelector("[data-remove]");
+    dialog.querySelector(".break-route").textContent = [edge.from, edge.to]
+      .map(id => graph.nodes.find(n => n.id === id).name).join(" → ");
+    fields.mode.value = rule.mode;
+    fields.field.value = rule.field || "text";
+    fields.op.value = rule.op || "eq";
+    fields.value.value = rule.value || "";
+    error.textContent = "";
+    remove.hidden = !edge.breakpoint;
+
+    function update() {
+      form.querySelector("fieldset").hidden = fields.mode.value === "always";
+      fields.value.parentElement.hidden = fields.op.value === "exists";
+    }
+    function save(rule) {
+      canvas.send("edit", {action: "set-breakpoint", edgeId: edge.id, rule});
+      dialog.close();
+    }
+
+    fields.mode.onchange = fields.op.onchange = update;
+    update();
+    form.onsubmit = event => {
+      event.preventDefault();
+      try {
+        save(FlowKit.breakpointRule({
+          mode: fields.mode.value, field: fields.field.value.trim(),
+          op: fields.op.value, value: fields.value.value
+        }));
+      } catch (e) {
+        error.textContent = e.message;
+      }
+    };
+    remove.onclick = () => save(null);
+    dialog.querySelector("[data-close]").onclick = () => dialog.close();
+    dialog.showModal();
   }
   canvas.addEventListener("wf-notice",e=>notify(e.detail.message));
   canvas.addEventListener("wf-edit",({detail})=>{
@@ -1440,8 +1728,14 @@
       const next={kind:"node",id:ids.values().next().value};
       if(mutate(g=>{
         const copies=g.nodes.filter(n=>ids.has(n.id)).map(n=>({...structuredClone(n),id:ids.get(n.id),name:n.name+" 副本",x:n.x+32,y:n.y+48}));
-        const links=g.edges.filter(e=>ids.has(e.from)&&ids.has(e.to)).map(e=>({...e,id:id("e"),from:ids.get(e.from),to:ids.get(e.to),points:e.points?.map(p=>({x:p.x+32,y:p.y+48}))||[]}));
-        g.nodes.push(...copies);g.edges.push(...links);
+        const links = g.edges
+          .filter(edge => ids.has(edge.from) && ids.has(edge.to))
+          .map(edge => ({
+            ...edge, id: id("e"), from: ids.get(edge.from), to: ids.get(edge.to),
+            points: edge.points?.map(p => ({x: p.x + 32, y: p.y + 48})) || []
+          }));
+        g.nodes.push(...copies);
+        g.edges.push(...links);
       },{next}))notify("已复制 "+ids.size+" 个节点，可撤销");
     }else if(action==="delete"||action==="detach"){
       const removing=new Set(action==="delete"?graph.nodes.filter(n=>n.type!=="start"&&picked.has(n.id)).map(n=>n.id):[]);
@@ -1569,99 +1863,169 @@
   themeMedia.addEventListener("change", () => {
     if (!themeChoice) theme(themeMedia.matches ? "dark" : "light");
   });
-  $("#reload-definition").onclick=()=>{
-    if(managed?.pending){
-      if(!confirm("载入服务器当前版本并放弃本页尚未保存的修改？"))return;
+  $("#reload-definition").onclick = () => {
+    if (managed?.pending) {
+      if (!confirm("载入服务器当前版本并放弃本页尚未保存的修改？")) return;
       managed.discard();
     }
     location.reload();
   };
-  $("#copy-definition").onclick=async()=>{
-    if(!managed?.pending)return;
-    const copy=structuredClone(managed.pending);copy.name=Array.from(copy.name).slice(0,110).join("")+" · 副本";
-    const b=$("#copy-definition"),reload=$("#reload-definition"),key=managed.copyKey();
-    b.disabled=reload.disabled=true;
-    try{
-      const created=await ModelWorkspace.create(copy,key,{editorScope:managed.scope});
-      if(managed.locked)return;
-      if(managed.copyId!==key){notify("副本已保存，本页后续修改仍保留。");return;}
-      managed.discard();location.assign(ModelWorkspace.workflowURL(created.id));
-    }catch(e){
-      if(e.code==="WORKFLOW_EDITOR_CHANGED")managed.lock(e.message);else notify(e.message);
-    }finally{b.disabled=reload.disabled=false;}
-  };
-  $("#save-definition").onclick=()=>{if(managed)managed.flush().then(()=>notify("工作流已保存")).catch(e=>notify(e.message));};
-  $("#save-definition").setAttribute("aria-keyshortcuts","Control+S Meta+S");
-  $("#save-definition").title="保存工作流（"+(/Mac/i.test(navigator.platform)?"⌘":"Ctrl")+" + S）";
-  for(const a of document.querySelectorAll(".work-nav"))a.addEventListener("click",async e=>{
-    if(!managed?.pending||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
-    e.preventDefault();try{await managed.flush();location.assign(a.href);}catch(err){notify(err.message);}
-  });
-  let stored,initialRun,draftHealth;
-  if(managed){
-    studio.inert=true;$(".top-actions").inert=true;setSaved(false,"正在载入工作流…");
-    $("#flow-name").value="";
-    managed.onRefresh=current=>{
-      graph=current;selection=null;past.length=0;future.length=0;
-      resetInput();closePanel();drawLibrary();redraw();canvas.fit(true);
-    };
-    try{graph=await managed.open();}
-    catch(e){studio.hidden=true;workspaceState("missing","载入失败",e.message);return;}
-    if(managed.scope!=="local"){
-      remote.usePrivateCache(()=>managed.verifyMember());
-      canvas.controls?.clearPrivateMarks();
-    }
-    studio.inert=false;$(".top-actions").inert=false;
-  }else if(runRequested){
-    addEventListener("storage",e=>{if(e.key==="model-ui.team.changed")inaccessibleRun({status:401});});
-    studio.hidden=true;$("#open-run").hidden=true;setSaved(false,"正在读取运行快照…");
-    try{
-      if(!linkedRun.trim())throw Error("运行编号不能为空。");
-      initialRun=await ModelWorkspace.snapshot(linkedRun);
-      if(!initialRun?.graph||initialRun.run?.runId!==linkedRun)throw Error("缺少对应的运行定义。");
-    }catch(error){inaccessibleRun(error);return;}
-    graph=initialRun.graph;studio.hidden=false;$("#open-run").hidden=false;
-    setSaved(true,"运行快照");
-  }else{
-    if(httpPage){
-      studio.inert=true;$(".top-actions").inert=true;$("#flow-name").value="";
-      setSaved(false,"正在核对工作区…");
-      const accountKey="model-ui.team.changed",ownerKey=storageKey+".local";
-      const changed=()=>workspaceState("locked","请重新载入","成员身份已变化，请从工作流管理重新打开。");
-      addEventListener("storage",e=>{if(e.key===accountKey)changed();});
-      addEventListener("pageshow",e=>{if(e.persisted)location.reload();});
-      try{draftHealth=await remote.health();}catch{}
-      if(window.helmSessionChanged)return;
-      const team=draftHealth?.capabilities?.team;
-      let allowed=team===false;
-      // 老草稿没有成员标记。仅独立模式允许读取，断网时也须有本机已核对且未换账号的记录。
-      try{
-        const epoch=localStorage.getItem(accountKey)||"";
-        if(allowed)localStorage.setItem(ownerKey,epoch);
-        else if(team===true)localStorage.removeItem(ownerKey);
-        else if(!draftHealth)allowed=localStorage.getItem(ownerKey)===epoch;
-      }catch{}
-      if(!allowed){
-        studio.hidden=true;
-        workspaceState("missing","本机草稿不可用",team?"团队模式请从工作流管理打开已授权画布。":"暂时无法核对工作区，请联网后重试。");
-        $("#reload-definition").hidden=team===true;
+  $("#copy-definition").onclick = async () => {
+    if (!managed?.pending) return;
+    const copy = structuredClone(managed.pending);
+    copy.name = Array.from(copy.name).slice(0, 110).join("") + " · 副本";
+    const button = $("#copy-definition");
+    const reload = $("#reload-definition");
+    const key = managed.copyKey();
+    button.disabled = reload.disabled = true;
+    try {
+      const created = await ModelWorkspace.create(copy, key, {editorScope: managed.scope});
+      if (managed.locked) return;
+      // 等待回执期间仍然可以编辑，成功保存的副本只对应点击时的内容。
+      if (managed.copyId !== key) {
+        notify("副本已保存，本页后续修改仍保留。");
         return;
       }
-      studio.inert=false;$(".top-actions").inert=false;
+      managed.discard();
+      location.assign(ModelWorkspace.workflowURL(created.id));
+    } catch (error) {
+      if (error.code === "WORKFLOW_EDITOR_CHANGED") managed.lock(error.message);
+      else notify(error.message);
+    } finally {
+      button.disabled = reload.disabled = false;
     }
-    try{
-      stored=localStorage.getItem(storageKey);
-      if(stored)graph=validateGraph(window.ModelUIParse(stored));
-    }catch{savedIssue="上次草稿未能读取，已打开示例。";}
+  };
+  $("#save-definition").onclick = () => {
+    if (managed) managed.flush().then(() => notify("工作流已保存")).catch(error => notify(error.message));
+  };
+  $("#save-definition").setAttribute("aria-keyshortcuts", "Control+S Meta+S");
+  $("#save-definition").title = "保存工作流（" + (/Mac/i.test(navigator.platform) ? "⌘" : "Ctrl") + " + S）";
+  for (const link of document.querySelectorAll(".work-nav")) {
+    link.addEventListener("click", async event => {
+      if (!managed?.pending || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      try {
+        await managed.flush();
+        location.assign(link.href);
+      } catch (error) {
+        notify(error.message);
+      }
+    });
+  }
+
+  function refreshManagedGraph(current) {
+    graph = current;
+    selection = null;
+    past.length = 0;
+    future.length = 0;
+    resetInput();
+    closePanel();
+    drawLibrary();
+    redraw();
+    canvas.fit(true);
+  }
+
+  function canRestoreLocalDraft(health, accountKey) {
+    // 老草稿没有成员标记。仅独立模式允许读取，断网时也要有上次核对时的账号标记。
+    const team = health?.capabilities?.team;
+    const ownerKey = storageKey + ".local";
+    let allowed = team === false;
+    try {
+      const epoch = localStorage.getItem(accountKey) || "";
+      if (allowed) localStorage.setItem(ownerKey, epoch);
+      else if (team === true) localStorage.removeItem(ownerKey);
+      else if (!health) allowed = localStorage.getItem(ownerKey) === epoch;
+    } catch {}
+    return allowed;
+  }
+
+  let stored, initialRun, draftHealth;
+  if (managed) {
+    studio.inert = true;
+    $(".top-actions").inert = true;
+    setSaved(false, "正在载入工作流…");
+    $("#flow-name").value = "";
+    managed.onRefresh = refreshManagedGraph;
+    try {
+      graph = await managed.open();
+    } catch (error) {
+      studio.hidden = true;
+      workspaceState("missing", "载入失败", error.message);
+      return;
+    }
+    if (managed.scope !== "local") {
+      remote.usePrivateCache(() => managed.verifyMember());
+      canvas.controls?.clearPrivateMarks();
+    }
+    studio.inert = false;
+    $(".top-actions").inert = false;
+  } else if (runRequested) {
+    addEventListener("storage", event => {
+      if (event.key === "model-ui.team.changed") inaccessibleRun({status: 401});
+    });
+    studio.hidden = true;
+    $("#open-run").hidden = true;
+    setSaved(false, "正在读取运行快照…");
+    try {
+      if (!linkedRun.trim()) throw Error("运行编号不能为空。");
+      initialRun = await ModelWorkspace.snapshot(linkedRun);
+      if (!initialRun?.graph || initialRun.run?.runId !== linkedRun) throw Error("缺少对应的运行定义。");
+    } catch (error) {
+      inaccessibleRun(error);
+      return;
+    }
+    graph = initialRun.graph;
+    studio.hidden = false;
+    $("#open-run").hidden = false;
+    setSaved(true, "运行快照");
+  } else {
+    if (httpPage) {
+      studio.inert = true;
+      $(".top-actions").inert = true;
+      $("#flow-name").value = "";
+      setSaved(false, "正在核对工作区…");
+      const accountKey = "model-ui.team.changed";
+      addEventListener("storage", event => {
+        if (event.key === accountKey) workspaceState("locked", "请重新载入", "成员身份已变化，请从工作流管理重新打开。");
+      });
+      addEventListener("pageshow", event => {
+        if (event.persisted) location.reload();
+      });
+      try {
+        draftHealth = await remote.health();
+      } catch {}
+      if (window.helmSessionChanged) return;
+      if (!canRestoreLocalDraft(draftHealth, accountKey)) {
+        const team = draftHealth?.capabilities?.team;
+        studio.hidden = true;
+        workspaceState("missing", "本机草稿不可用", team
+          ? "团队模式请从工作流管理打开已授权画布。"
+          : "暂时无法核对工作区，请联网后重试。");
+        $("#reload-definition").hidden = team === true;
+        return;
+      }
+      studio.inert = false;
+      $(".top-actions").inert = false;
+    }
+    try {
+      stored = localStorage.getItem(storageKey);
+      if (stored) graph = validateGraph(window.ModelUIParse(stored));
+    } catch {
+      savedIssue = "上次草稿未能读取，已打开示例。";
+    }
   }
   graph ||= example("support");
-  if(initialRun)testInput=initialRun.input||"";else resetInput();
+  if (initialRun) testInput = initialRun.input || "";
+  else resetInput();
   drawLibrary();
   redraw();
   if (savedIssue) {
     setSaved(false, "草稿读取失败");
     notify(savedIssue);
-  } else if(!managed&&!linkedRun){if(stored)setSaved();else save();}
+  } else if (!managed && !linkedRun) {
+    if (stored) setSaved();
+    else save();
+  }
   const nameInput = $("#flow-name");
   bindEdit(nameInput, () => graph.name, v => {
     graph.name = v.trim() || "未命名工作流";

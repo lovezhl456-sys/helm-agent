@@ -1,49 +1,91 @@
 (() => {
   "use strict";
-  const $=id=>document.getElementById(id), query=new URLSearchParams(location.search), aid=query.get("agent");
-  const endpoint="/agents", agentPath=endpoint+"/"+encodeURIComponent(aid||"");
-  const access=AgentPicker.access;
-  const mayEdit=()=>access.can("edit",aid),mayDebug=()=>access.can("debug",aid);
-  const request=async(path,method="GET",data)=>{
-    try{return await ModelUIRequest(path,{method,...(data?{headers:{"Content-Type":"application/json"},body:JSON.stringify(data)}:{})});}
-    catch(error){
-      if((method!=="GET"||error.status===401)&&access.denied(error))applyPermissions();
-      throw error;
+  const $ = id => document.getElementById(id);
+  const query = new URLSearchParams(location.search);
+  const aid = query.get("agent");
+  const endpoint = "/agents";
+  const agentPath = endpoint + "/" + encodeURIComponent(aid || "");
+  const access = AgentPicker.access;
+  const mayEdit = () => access.can("edit", aid);
+  const mayDebug = () => access.can("debug", aid);
+
+  async function request(path, method = "GET", data) {
+    try {
+      const options = {method};
+      if (data) {
+        options.headers = {"Content-Type": "application/json"};
+        options.body = JSON.stringify(data);
+      }
+      return await ModelUIRequest(path, options);
+    } catch (failure) {
+      if ((method !== "GET" || failure.status === 401) && access.denied(failure)) applyPermissions();
+      throw failure;
     }
-  };
-  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
-  const error=(id,msg)=>{const n=$(id);n.hidden=false;n.textContent=msg;};
-  let agent,chosenLibraries=new Set(),chosenTools=new Set(),chosenFlows=new Set(),chosenPreprocessors=new Set();
-  let dirty=false,busy=false,session=null,sessionTicket=0,poll=null,lastState="",createId=null,pendingSessionId=null;
-  let preprocessorError="";
-  const chatDrafts=new Map(),sending=new Set();
-  let turnRunning=false;
-  function updateSend(){
-    const input=$("chat-input");
-    $("chat-save-hint").hidden=!dirty||input.disabled;
-    $("send-shortcut").hidden=dirty||input.disabled;
-    $("send-turn").disabled=!mayDebug()||!session||input.disabled||!$("chat-load").hidden||dirty||busy||turnRunning||sending.has(session);
   }
-  const flag=()=>{dirty=true;updateSend();$("config-status").textContent="尚未保存。保存后更新当前主图和后续调试，线上版本不变。";};
-  const persona=createAgentPersona(flag);
-  function applyPermissions(){
+
+  function el(tag, text, cls) {
+    const node = document.createElement(tag);
+    if (text != null) node.textContent = text;
+    if (cls) node.className = cls;
+    return node;
+  }
+
+  function error(id, message) {
+    const node = $(id);
+    node.hidden = false;
+    node.textContent = message;
+  }
+
+  let agent, createId = null;
+  let dirty = false, busy = false;
+  let chosenLibraries = new Set(), chosenTools = new Set();
+  let chosenFlows = new Set(), chosenPreprocessors = new Set();
+  let preprocessorError = "";
+
+  // 不同会话各自保留草稿和待确认的提交，切换会话只使旧轮询失效。
+  const chatDrafts = new Map();
+  const sending = new Set();
+  let session = null, pendingSessionId = null;
+  let sessionTicket = 0, poll = null;
+  let lastState = "", turnRunning = false;
+
+  function updateSend() {
+    const input = $("chat-input");
+    $("chat-save-hint").hidden = !dirty || input.disabled;
+    $("send-shortcut").hidden = dirty || input.disabled;
+    $("send-turn").disabled = !mayDebug() || !session || input.disabled || !$("chat-load").hidden ||
+      dirty || busy || turnRunning || sending.has(session);
+  }
+
+  function flag() {
+    dirty = true;
+    updateSend();
+    $("config-status").textContent = "尚未保存。保存后更新当前主图和后续调试，线上版本不变。";
+  }
+  const persona = createAgentPersona(flag);
+
+  function applyPermissions() {
     access.describe(aid);
-    $("new-agent").disabled=!access.can("edit");
-    $("open-template").disabled=!access.template();
-    if(!aid)return;
-    const edit=mayEdit(), debug=mayDebug();
-    $("save-agent").disabled=$("sync-agent").disabled=busy||!edit;
-    $("template-canvas").hidden=!access.template();
-    $("ag-name").readOnly=$("ag-opening").readOnly=!edit;
-    for(const input of document.querySelectorAll("#persona-sections textarea"))input.readOnly=!edit;
-    for(const button of document.querySelectorAll("#persona-chips button,#persona-templates,#persona-template-apply,#agent-sources input"))button.disabled=!edit;
-    if(!edit){
-      $("persona-expand").lastElementChild.textContent="全屏查看";
-      for(const control of document.querySelectorAll(".ag-remove,.ag-bindings select[aria-label^='选择'],.ag-preprocessor-choice input"))control.disabled=true;
+    $("new-agent").disabled = !access.can("edit");
+    $("open-template").disabled = !access.template();
+    if (!aid) return;
+
+    const edit = mayEdit();
+    const debug = mayDebug();
+    $("save-agent").disabled = $("sync-agent").disabled = busy || !edit;
+    $("template-canvas").hidden = !access.template();
+    $("ag-name").readOnly = $("ag-opening").readOnly = !edit;
+    for (const input of document.querySelectorAll("#persona-sections textarea")) input.readOnly = !edit;
+    const editControls = "#persona-chips button,#persona-templates,#persona-template-apply,#agent-sources input";
+    for (const control of document.querySelectorAll(editControls)) control.disabled = !edit;
+    if (!edit) {
+      $("persona-expand").lastElementChild.textContent = "全屏查看";
+      const bindings = ".ag-remove,.ag-bindings select[aria-label^='选择'],.ag-preprocessor-choice input";
+      for (const control of document.querySelectorAll(bindings)) control.disabled = true;
     }
-    if(!debug){
-      $("new-session").disabled=$("chat-input").disabled=$("send-turn").disabled=true;
-      $("message-form").hidden=true;
+    if (!debug) {
+      $("new-session").disabled = $("chat-input").disabled = $("send-turn").disabled = true;
+      $("message-form").hidden = true;
     }
     updateSend();
   }
@@ -91,89 +133,149 @@
     } while (cursor);
     return flows;
   }
-  function resourcePicker(container, name, selected, editURL){
-    if(pagedCatalog&&container!=="tool-choices")return AgentPicker.mount({area:$(container),name,selected,editURL,agent,flag});
-    const options = () => container === "flow-choices"
-      ? catalogs[container].filter(f => f.kind!=="general" && f.id!==agent.workflowId && f.id!==agent.templateId)
-      : catalogs[container];
-    const area=$(container), select=el("select"), list=el("ul",null,"ag-selected");
-    select.setAttribute("aria-label","选择"+name);
-    list.setAttribute("aria-label","已选"+name);
-    function refresh(){
-      const byId = new Map(options().map(item => [item.id, item.name]));
-      select.replaceChildren(new Option("选择"+name+"…",""));
-      for(const [id,label] of byId)if(!selected.has(id))select.add(new Option(label,id));
-      select.disabled=!mayEdit()||select.options.length===1;
-      if(!mayEdit())select.options[0].text="仅查看已绑定"+name;
-      else if(select.disabled)select.options[0].text=byId.size?"已选择全部"+name:"暂无可选"+name;
-      list.replaceChildren();
-      for(const id of selected){
-        const label=byId.get(id)||("已失效的"+name+" · "+id);
-        const item=el("li"), actions=el("div",null,"ag-row-actions"), remove=el("button","删除","ag-remove");
-        item.dataset.resourceId = id;
-        if(byId.has(id)){
-          const kind=container==="lib-choices"?"knowledge":container==="tool-choices"?"mcp":"workflows";
-          const verb=access.can("edit",id.split("/")[0],kind)?"编辑":"查看";
-          const edit = el("button", verb, "ag-edit");
-          edit.type = "button";
-          edit.setAttribute("aria-haspopup", "dialog");
-          edit.setAttribute("aria-label", verb+label);
-          edit.onclick = () => openAgentResourceEditor(edit, name, label, editURL(id), async () => {
-            catalogs[container] = await loadCatalog(container);
-            refresh();
-            return list.querySelector('[data-resource-id="'+CSS.escape(id)+'"] button') || select;
-          });
-          actions.append(edit);
-        }
-        remove.type="button";remove.title="从当前 Agent 移除"+label;remove.setAttribute("aria-label","删除"+label+"绑定");
-        remove.onclick=()=>{selected.delete(id);refresh();flag();select.focus();};
-        if(mayEdit())actions.append(remove);
-        item.append(el("span",label),actions);list.append(item);
-      }
-    }
-    select.onchange=()=>{if(mayEdit()&&select.value){selected.add(select.value);refresh();flag();}};
-    refresh();area.replaceChildren(select,list);
+  function editResourceButton(kind, id, name, label, editURL, onReturn) {
+    // 工具标识包含服务和工具名，权限授予的是整个 MCP 服务。
+    const resourceId = kind === "mcp" ? id.split("/")[0] : id;
+    const verb = access.can("edit", resourceId, kind) ? "编辑" : "查看";
+    const button = el("button", verb, "ag-edit");
+    button.type = "button";
+    button.setAttribute("aria-haspopup", "dialog");
+    button.setAttribute("aria-label", verb + label);
+    button.onclick = () => openAgentResourceEditor(button, name, label, editURL(id), onReturn);
+    return button;
   }
-  function renderPreprocessors(){
-    if(pagedCatalog)return AgentPicker.mount({area:$("preprocessor-choices"),name:"前置工作流",selected:chosenPreprocessors,editURL:localLink,agent,flag});
-    const area=$("preprocessor-choices"),rows=catalogs["preprocessor-choices"];
-    if(!rows){
-      const message=el("p",preprocessorError||"正在读取通用工作流…","ag-preprocessor-help");
-      message.setAttribute("role","status");
+
+  function resourcePicker(container, name, selected, editURL) {
+    const area = $(container);
+    // MCP 仅提供服务内的工具列表，其他资源优先使用分页目录。
+    if (pagedCatalog && container !== "tool-choices") {
+      return AgentPicker.mount({area, name, selected, editURL, agent, flag});
+    }
+    const kind = {"lib-choices": "knowledge", "tool-choices": "mcp", "flow-choices": "workflows"}[container];
+    const select = el("select");
+    const list = el("ul", null, "ag-selected");
+    select.setAttribute("aria-label", "选择" + name);
+    list.setAttribute("aria-label", "已选" + name);
+
+    function options() {
+      const rows = catalogs[container];
+      if (container !== "flow-choices") return rows;
+      return rows.filter(flow => flow.kind !== "general" &&
+        flow.id !== agent.workflowId && flow.id !== agent.templateId);
+    }
+
+    function binding(id, labels) {
+      const label = labels.get(id) || ("已失效的" + name + " · " + id);
+      const item = el("li");
+      item.dataset.resourceId = id;
+      const actions = el("div", null, "ag-row-actions");
+      if (labels.has(id)) {
+        actions.append(editResourceButton(kind, id, name, label, editURL, async () => {
+          catalogs[container] = await loadCatalog(container);
+          refresh();
+          return list.querySelector('[data-resource-id="' + CSS.escape(id) + '"] button') || select;
+        }));
+      }
+      // 已失效的资源仍保留在配置中，直到编排人明确解除绑定。
+      if (mayEdit()) {
+        const remove = el("button", "删除", "ag-remove");
+        remove.type = "button";
+        remove.title = "从当前 Agent 移除" + label;
+        remove.setAttribute("aria-label", "删除" + label + "绑定");
+        remove.onclick = () => {
+          selected.delete(id);
+          refresh();
+          flag();
+          select.focus();
+        };
+        actions.append(remove);
+      }
+      item.append(el("span", label), actions);
+      return item;
+    }
+
+    function refresh() {
+      const labels = new Map(options().map(item => [item.id, item.name]));
+      select.replaceChildren(new Option("选择" + name + "…", ""));
+      for (const [id, label] of labels) {
+        if (!selected.has(id)) select.add(new Option(label, id));
+      }
+      select.disabled = !mayEdit() || select.options.length === 1;
+      if (!mayEdit()) select.options[0].text = "仅查看已绑定" + name;
+      else if (select.disabled) select.options[0].text = labels.size ? "已选择全部" + name : "暂无可选" + name;
+
+      list.replaceChildren();
+      for (const id of selected) list.append(binding(id, labels));
+    }
+
+    select.onchange = () => {
+      if (!mayEdit() || !select.value) return;
+      selected.add(select.value);
+      refresh();
+      flag();
+    };
+    refresh();
+    area.replaceChildren(select, list);
+  }
+
+  function renderPreprocessors() {
+    const area = $("preprocessor-choices");
+    if (pagedCatalog) {
+      return AgentPicker.mount({area, name: "前置工作流", selected: chosenPreprocessors, editURL: localLink, agent, flag});
+    }
+    const rows = catalogs["preprocessor-choices"];
+    if (!rows) {
+      const message = el("p", preprocessorError || "正在读取通用工作流…", "ag-preprocessor-help");
+      message.setAttribute("role", "status");
       area.replaceChildren(message);
-      if(preprocessorError){
-        const retry=el("button","重新读取","ws-secondary");retry.type="button";
-        retry.onclick=refreshPreprocessors;area.append(retry);
+      if (preprocessorError) {
+        const retry = el("button", "重新读取", "ws-secondary");
+        retry.type = "button";
+        retry.onclick = refreshPreprocessors;
+        area.append(retry);
       }
       return;
     }
-    const list=el("ul",null,"ag-selected");
-    list.setAttribute("aria-label","可启用的前置工作流");
-    const byId=new Set(rows.map(row=>row.id));
-    const choices=[...rows,...[...chosenPreprocessors].filter(id=>!byId.has(id)).map(id=>({id,name:"已失效的前置工作流 · "+id}))];
-    for(const row of choices){
-      const item=el("li"),label=el("label",null,"ag-preprocessor-choice"),toggle=el("input"),text=el("span",row.name);
-      item.dataset.resourceId=row.id;toggle.type="checkbox";toggle.checked=chosenPreprocessors.has(row.id);toggle.disabled=!mayEdit();
-      toggle.setAttribute("aria-label",row.name);
-      toggle.onchange=()=>{if(toggle.checked)chosenPreprocessors.add(row.id);else chosenPreprocessors.delete(row.id);flag();};
-      if(row.outputKey)text.append(el("small","system."+row.outputKey));
-      const fallback=FlowKit.builtInRecovery(row.id);
-      if(fallback)text.append(el("small",fallback));
-      label.append(toggle,text);item.append(label);
-      if(byId.has(row.id)){
-        const verb=access.can("edit",row.id,"workflows")?"编辑":"查看";
-        const edit=el("button",verb,"ag-edit");edit.type="button";edit.setAttribute("aria-haspopup","dialog");
-        edit.setAttribute("aria-label",verb+row.name);
-        edit.onclick=()=>openAgentResourceEditor(edit,"通用工作流",row.name,localLink(row.id),async()=>{
+
+    const list = el("ul", null, "ag-selected");
+    list.setAttribute("aria-label", "可启用的前置工作流");
+    const available = new Set(rows.map(row => row.id));
+    const choices = [...rows];
+    for (const id of chosenPreprocessors) {
+      if (!available.has(id)) choices.push({id, name: "已失效的前置工作流 · " + id});
+    }
+    for (const row of choices) {
+      const item = el("li");
+      item.dataset.resourceId = row.id;
+      const label = el("label", null, "ag-preprocessor-choice");
+      const toggle = el("input");
+      toggle.type = "checkbox";
+      toggle.checked = chosenPreprocessors.has(row.id);
+      toggle.disabled = !mayEdit();
+      toggle.setAttribute("aria-label", row.name);
+      toggle.onchange = () => {
+        if (toggle.checked) chosenPreprocessors.add(row.id);
+        else chosenPreprocessors.delete(row.id);
+        flag();
+      };
+      const text = el("span", row.name);
+      if (row.outputKey) text.append(el("small", "system." + row.outputKey));
+      const fallback = FlowKit.builtInRecovery(row.id);
+      if (fallback) text.append(el("small", fallback));
+      label.append(toggle, text);
+      item.append(label);
+      if (available.has(row.id)) {
+        item.append(editResourceButton("workflows", row.id, "通用工作流", row.name, localLink, async () => {
           await refreshPreprocessors();
-          return area.querySelector('[data-resource-id="'+CSS.escape(row.id)+'"] button')||$("preprocessor-section").querySelector("summary");
-        });
-        item.append(edit);
+          return area.querySelector('[data-resource-id="' + CSS.escape(row.id) + '"] button') ||
+            $("preprocessor-section").querySelector("summary");
+        }));
       }
       list.append(item);
     }
-    area.replaceChildren(choices.length?list:el("p","还没有可启用的通用工作流。","ag-preprocessor-help"));
+    area.replaceChildren(choices.length ? list : el("p", "还没有可启用的通用工作流。", "ag-preprocessor-help"));
   }
+
   async function refreshPreprocessors(){
     preprocessorError="";
     renderPreprocessors();
@@ -198,109 +300,178 @@
   }
   window.addEventListener("focus",refreshSources);
   $("ag-resource-dialog").addEventListener("close",refreshSources);
-  function renderConfig(a){
-    revisionTicket++;AgentSourcePanel.render(a,flag);
-    agent=a;dirty=false;const c=a.config;
-    $("agent-quality").href="./quality.html?agent="+encodeURIComponent(a.id)+"&view=inspection";
-    $("agent-versions").href="./quality.html?agent="+encodeURIComponent(a.id)+"&view=versions";
-    $("agent-title").textContent=c.name;$("ag-name").value=c.name;persona.load(c);$("ag-opening").value=c.opening;
-    chosenLibraries=new Set(c.libraries);chosenTools=new Set(c.tools);chosenFlows=new Set(c.flows.map(f=>f.workflowId));
-    chosenPreprocessors=new Set(c.preprocessors||[]);
-    $("agent-canvas").href=localLink(a.workflowId);$("template-canvas").href=localLink(a.templateId);
-    $("config-version").textContent="配置 v"+a.revision+" · 主图 v"+a.workflowRevision+" · 模板 v"+a.templateRevision+(a.latestTemplateRevision!==a.templateRevision?"（可同步 v"+a.latestTemplateRevision+"）":"");
-    resourcePicker("lib-choices","知识库",chosenLibraries,id=>"./knowledge.html?library="+encodeURIComponent(id));
-    resourcePicker("tool-choices","MCP 工具",chosenTools,id=>{
-      const split=id.indexOf("/");
-      return "./mcp.html?"+new URLSearchParams({server:id.slice(0,split),tool:id.slice(split+1)});
-    });
-    resourcePicker("flow-choices","业务流程",chosenFlows,localLink);
+  function toolEditorURL(id) {
+    const split = id.indexOf("/");
+    const params = new URLSearchParams({server: id.slice(0, split), tool: id.slice(split + 1)});
+    return "./mcp.html?" + params;
+  }
+
+  function renderConfig(saved) {
+    revisionTicket++;
+    AgentSourcePanel.render(saved, flag);
+    agent = saved;
+    dirty = false;
+    const config = saved.config;
+    const qualityURL = "./quality.html?agent=" + encodeURIComponent(saved.id);
+    $("agent-quality").href = qualityURL + "&view=inspection";
+    $("agent-versions").href = qualityURL + "&view=versions";
+    $("agent-title").textContent = config.name;
+    $("ag-name").value = config.name;
+    persona.load(config);
+    $("ag-opening").value = config.opening;
+    chosenLibraries = new Set(config.libraries);
+    chosenTools = new Set(config.tools);
+    chosenFlows = new Set(config.flows.map(flow => flow.workflowId));
+    chosenPreprocessors = new Set(config.preprocessors || []);
+
+    $("agent-canvas").href = localLink(saved.workflowId);
+    $("template-canvas").href = localLink(saved.templateId);
+    const syncHint = saved.latestTemplateRevision !== saved.templateRevision
+      ? "（可同步 v" + saved.latestTemplateRevision + "）" : "";
+    $("config-version").textContent = "配置 v" + saved.revision + " · 主图 v" + saved.workflowRevision +
+      " · 模板 v" + saved.templateRevision + syncHint;
+    resourcePicker("lib-choices", "知识库", chosenLibraries, id => "./knowledge.html?library=" + encodeURIComponent(id));
+    resourcePicker("tool-choices", "MCP 工具", chosenTools, toolEditorURL);
+    resourcePicker("flow-choices", "业务流程", chosenFlows, localLink);
     renderPreprocessors();
-    if(a.appliedRevision!==a.workflowRevision)$("config-status").textContent="会话调试使用已保存的主图 v"+a.workflowRevision+"。";
+    if (saved.appliedRevision !== saved.workflowRevision) {
+      $("config-status").textContent = "会话调试使用已保存的主图 v" + saved.workflowRevision + "。";
+    }
   }
-  function config(){
-    const config={...agent.config};delete config.persona;delete config.personaModules;
-    if(config.preprocessors||chosenPreprocessors.size)config.preprocessors=[...chosenPreprocessors];
-    return {...config,...persona.payload(),name:$("ag-name").value,opening:$("ag-opening").value,
-      libraries:[...chosenLibraries],tools:[...chosenTools],flows:[...chosenFlows].map(workflowId=>({workflowId}))};
+
+  function collectConfig() {
+    const config = {...agent.config};
+    // 人设编辑器决定本次提交的格式，防止切换格式后旧字段仍随配置提交。
+    delete config.persona;
+    delete config.personaModules;
+    if (config.preprocessors || chosenPreprocessors.size) config.preprocessors = [...chosenPreprocessors];
+    return {
+      ...config, ...persona.payload(),
+      name: $("ag-name").value, opening: $("ag-opening").value,
+      libraries: [...chosenLibraries], tools: [...chosenTools],
+      flows: [...chosenFlows].map(workflowId => ({workflowId}))
+    };
   }
-  async function save(sync){
-    if(!mayEdit()||busy||!agent)return;
-    const name=$("ag-name"),trigger=$(sync?"sync-agent":"save-agent");
-    if(!name.value.trim()){
-      error("config-status","请填写 Agent 名称。");
-      name.setAttribute("aria-invalid","true");
+
+  function validConfigForm() {
+    const name = $("ag-name");
+    if (!name.value.trim()) {
+      error("config-status", "请填写 Agent 名称。");
+      name.setAttribute("aria-invalid", "true");
       name.focus();
-      return;
+      return false;
     }
-    if($("persona-error").textContent){
-      error("config-status",$("persona-error").textContent);
+    if ($("persona-error").textContent) {
+      error("config-status", $("persona-error").textContent);
       $("persona-heading").focus();
-      return;
+      return false;
     }
-    busy=true;updateSend();$("config-side").inert=true;$("save-agent").disabled=$("sync-agent").disabled=true;
-    try{
-      const payload={revision:agent.revision,config:config()};
-      if(sync){
-        const fresh=await request(agentPath);
-        if(fresh.revision!==agent.revision)throw Error("Agent 配置已有新修订，请重新载入后合并。");
-        if(fresh.workflowRevision!==fresh.appliedRevision){
-          if(!confirm("主画布有独立编辑。确认用当前配置和公共模板重新生成，替换主图修订 "+fresh.workflowRevision+"？"))return;
-          payload.replaceWorkflowRevision=fresh.workflowRevision;
+    return true;
+  }
+
+  async function reviewSources(payload, sync) {
+    if (!agent.sources) return true;
+    const preview = await request(agentPath + "/preview", "POST", {...payload, sync});
+    if (!await AgentSourcePanel.confirmPreview(agent, payload, preview, sync)) return false;
+    payload.previewKey = preview.previewKey;
+    return true;
+  }
+
+  async function save(sync) {
+    if (!mayEdit() || busy || !agent) return;
+    const trigger = $(sync ? "sync-agent" : "save-agent");
+    if (!validConfigForm()) return;
+
+    busy = true;
+    updateSend();
+    $("config-side").inert = true;
+    $("save-agent").disabled = $("sync-agent").disabled = true;
+    try {
+      const payload = {revision: agent.revision, config: collectConfig()};
+      if (sync) {
+        const fresh = await request(agentPath);
+        if (fresh.revision !== agent.revision) throw Error("Agent 配置已有新修订，请重新载入后合并。");
+        if (fresh.workflowRevision !== fresh.appliedRevision) {
+          if (!confirm("主画布有独立编辑。确认用当前配置和公共模板重新生成，替换主图修订 " + fresh.workflowRevision + "？")) return;
+          payload.replaceWorkflowRevision = fresh.workflowRevision;
         }
       }
-      async function review(){
-        if(!agent.sources)return true;
-        const preview=await request(agentPath+"/preview","POST",{...payload,sync});
-        if(!await AgentSourcePanel.confirmPreview(agent,payload,preview,sync))return false;
-        payload.previewKey=preview.previewKey;return true;
+
+      if (agent.sources) {
+        // prepare 还会写入勾选的来源版本，同步模板时也必须先执行。
+        const sourcesChanged = AgentSourcePanel.prepare(agent, payload);
+        const needsPreview = sourcesChanged || sync || agent.workflowRevision !== agent.appliedRevision;
+        if (needsPreview && !await reviewSources(payload, sync)) return;
       }
-      if(agent.sources&&(AgentSourcePanel.prepare(agent,payload)||sync||agent.workflowRevision!==agent.appliedRevision)&&!await review())return;
+
       let updated;
-      try{updated=await request(agentPath+(sync?"/sync":""),sync?"POST":"PUT",payload);}
-      catch(err){
-        if(!sync || payload.replaceWorkflowRevision || err.code!=="AGENT_CANVAS_MERGE_CONFLICT")throw err;
-        const head=await request(agentPath);
-        if(head.revision!==agent.revision)throw err;
-        if(!confirm(err.message+" 确认用公共模板替换主图修订 "+head.workflowRevision+"？"))throw err;
-        payload.replaceWorkflowRevision=head.workflowRevision;
-        if(!await review())return;
-        updated=await request(agentPath+"/sync","POST",payload);
+      try {
+        updated = await request(agentPath + (sync ? "/sync" : ""), sync ? "POST" : "PUT", payload);
+      } catch (conflict) {
+        // 仅同步期间主图被另一处编辑时，允许重新核对一次。不能用旧预览覆盖新修订。
+        if (!sync || payload.replaceWorkflowRevision || conflict.code !== "AGENT_CANVAS_MERGE_CONFLICT") throw conflict;
+        const head = await request(agentPath);
+        if (head.revision !== agent.revision) throw conflict;
+        if (!confirm(conflict.message + " 确认用公共模板替换主图修订 " + head.workflowRevision + "？")) throw conflict;
+        payload.replaceWorkflowRevision = head.workflowRevision;
+        if (!await reviewSources(payload, sync)) return;
+        updated = await request(agentPath + "/sync", "POST", payload);
       }
-      renderConfig(updated);if(session)await refreshChat();$("config-status").textContent=sync?"已同步公共模板。":"已保存配置并生成主工作流。";
-    }catch(e){error("config-status",e.message);}finally{
-      busy=false;applyPermissions();$("config-side").inert=false;
-      if(document.activeElement===document.body)trigger.focus({preventScroll:true});
+      renderConfig(updated);
+      if (session) await refreshChat();
+      $("config-status").textContent = sync ? "已同步公共模板。" : "已保存配置并生成主工作流。";
+    } catch (failure) {
+      error("config-status", failure.message);
+    } finally {
+      busy = false;
+      applyPermissions();
+      $("config-side").inert = false;
+      if (document.activeElement === document.body) trigger.focus({preventScroll: true});
     }
   }
   function mobile(view){
     $("agent-editor").dataset.view=view;
     for(const choice of ["config","chat"])$("tab-"+choice).setAttribute("aria-selected",String(view===choice));
   }
-  const traceCache=new Map();
-  function traceData(id){
-    if(!traceCache.has(id)){
-      if(traceCache.size>=24)traceCache.delete(traceCache.keys().next().value);
-      traceCache.set(id,(async()=>{
-        const s=await request("/runs/"+id);
-        const graph=new Map(s.graph.nodes.map(n=>[n.id,n]));
-        const routed=new Set(s.graph.edges.filter(e=>e.route).map(e=>e.from));
-        const selected=s.nodes.filter(record=>{
-          const n=graph.get(record.nodeId);
-          return n&&["succeeded","failed"].includes(record.state)&&(record.degraded===true||
-            record.degraded==null&&ModelEvidence.isRecoveryNote(record.note)||
-            n.config.agentRole||n.type==="flowReturn"||n.type==="api"||
-            n.type==="variable"&&["session","message"].includes(n.config.scope)||!n.config.origin&&routed.has(n.id));
-        }).map(record=>graph.get(record.nodeId));
-        const entries=await Promise.all(selected.map(async n=>({node:n,detail:await request("/runs/"+id+"/nodes/"+encodeURIComponent(n.id))})));
-        const flows=new Map();
-        for(const edge of s.graph.edges){
-          const target=graph.get(edge.to);
-          if(edge.route?.kind==="intent"&&target?.type==="flowInput"&&!graph.get(edge.from)?.config.origin){
-            flows.set(edge.route.intent,target);
-          }
-        }
-        return {entries,flows,graph};
-      })().catch(e=>{traceCache.delete(id);throw e;}));
+  const traceCache = new Map();
+  function needsTraceDetail(record, node, routed) {
+    if (!node || !["succeeded", "failed"].includes(record.state)) return false;
+    if (record.degraded === true) return true;
+    // 旧运行没有 degraded 字段，显式 false 时不能再根据文案推断降级。
+    if (record.degraded == null && ModelEvidence.isRecoveryNote(record.note)) return true;
+    if (node.config.agentRole || node.type === "flowReturn" || node.type === "api") return true;
+    if (node.type === "variable" && ["session", "message"].includes(node.config.scope)) return true;
+    return !node.config.origin && routed.has(node.id);
+  }
+
+  async function loadTrace(id) {
+    const snapshot = await request("/runs/" + id);
+    const graph = new Map(snapshot.graph.nodes.map(node => [node.id, node]));
+    const routed = new Set(snapshot.graph.edges.filter(edge => edge.route).map(edge => edge.from));
+    const selected = snapshot.nodes
+      .filter(record => needsTraceDetail(record, graph.get(record.nodeId), routed))
+      .map(record => graph.get(record.nodeId));
+    const entries = await Promise.all(selected.map(async node => ({
+      node, detail: await request("/runs/" + id + "/nodes/" + encodeURIComponent(node.id))
+    })));
+    const flows = new Map();
+    for (const edge of snapshot.graph.edges) {
+      const target = graph.get(edge.to);
+      if (edge.route?.kind === "intent" && target?.type === "flowInput" && !graph.get(edge.from)?.config.origin) {
+        flows.set(edge.route.intent, target);
+      }
+    }
+    return {entries, flows, graph};
+  }
+
+  function traceData(id) {
+    // 同一请求多次展开共用正在读取的结果。失败后下次打开可重试。
+    if (!traceCache.has(id)) {
+      if (traceCache.size >= 24) traceCache.delete(traceCache.keys().next().value);
+      traceCache.set(id, loadTrace(id).catch(failure => {
+        traceCache.delete(id);
+        throw failure;
+      }));
     }
     return traceCache.get(id);
   }
@@ -354,238 +525,359 @@
     if(reason)section.append(el("div","分流依据 · "+reason));
     return section;
   }
-  async function traceDetails(turn,target){
-    if(target.dataset.loaded)return;
-    target.dataset.loaded="1";target.textContent="正在读取节点回执…";
-    try{
-      const {entries,flows,graph}=await traceData(turn.runId);
-      target.replaceChildren();
-      for(const {node,detail} of entries){
-        const card=ModelEvidence.recovery(node.id,detail.output,node.name);
-        if(card){
-          card.append(evidenceLink("查看降级节点日志","./logs.html?runId="+turn.runId+"&nodeId="+encodeURIComponent(node.id)));
-          target.append(card);
-        }
+  function appendKnowledgeHits(line, hits) {
+    line.append(el("strong", "知识召回 · " + (hits?.length || 0) + " 条"));
+    for (const hit of hits || []) {
+      const label = hit.title + " · " + (hit.tags?.join("、") || "无内容标签") + " · " + hit.score + " ";
+      const item = el("div", label);
+      if (hit.libraryId && hit.id) {
+        const query = ModelWorkspace.params({library: hit.libraryId, chunk: hit.id, chunkRevision: hit.revision});
+        const source = link("查看来源 ↗", "./knowledge.html" + query, "ws-link");
+        source.target = "_blank";
+        source.rel = "noopener";
+        source.dataset.chunkId = hit.id;
+        item.append(source);
       }
-      const route=routeSummary(entries,flows,graph);
-      if(route)target.append(route);
-      for(const {node:n,detail:d} of entries){
-        const out=d.output || {},line=el("div",null,"ag-trace-line");
-        if(n.config.agentRole==="resources"){
-          line.append(el("strong","知识召回 · "+(out.hits?.length||0)+" 条"));
-          for(const h of out.hits||[]){
-            const hit=el("div",h.title+" · "+(h.tags?.join("、")||"无内容标签")+" · "+h.score+" ");
-            if(h.libraryId&&h.id){
-              const source=link("查看来源 ↗","./knowledge.html"+ModelWorkspace.params({library:h.libraryId,chunk:h.id,chunkRevision:h.revision}),"ws-link");
-              source.target="_blank";source.rel="noopener";source.dataset.chunkId=h.id;hit.append(source);
-            }
-            line.append(hit);
-          }
-        }else if(n.config.agentRole==="intent")line.append(el("strong","识别意图 · "+intentName(out.structured?.intent,flows)));
-        else if(n.type==="flowReturn"&&n.config.systemKey){
-          const key=n.config.systemKey;
-          line.append(el("strong","前置工作流 · "+n.name));
-          if(Object.hasOwn(out.system||{},key)){
-            const variable=el("details");variable.append(el("summary","系统变量 · system."+key),el("pre",ModelEvidence.stringify(out.system[key])));line.append(variable);
-          }
-        }else if(n.type==="flowReturn")line.append(el("strong","业务流程 · "+n.name+" · 修订 "+(d.origin?.revision||"")));
-        else if(n.type==="variable"){
-          const {scope,key}=n.config,title=scope==="session"?"会话变量":"消息变量";
-          const variable=el("details");variable.append(el("summary",title+" · "+scope+"."+key));
-          if(scope==="session"){
-            const writes=turn.sessionWrites?.[key],winner=Array.isArray(writes)&&writes.at(-1);
-            const source=winner&&graph.get(winner);
-            const label=turn.status!=="succeeded"||turn.outputs?.some(o=>o.terminal)?"未提交":
-              !winner?"没有提交记录":winner===n.id?"已提交 · "+n.name:"已被覆盖 · 采用 "+(source?.name||winner);
-            variable.append(el("div",label));
-          }
-          if(Object.hasOwn(out[scope]||{},key))variable.append(el("pre",ModelEvidence.stringify(out[scope][key])));
-          line.append(variable);
-        }
-        else if(n.type==="api")line.append(el("strong",n.name+" · HTTP "+(out.apiCall?.status||d.node.error?.apiCall?.status||"未返回")));
-        else if(!d.toolEvents?.length && !d.node.error&&!d.modelCall)continue;
-        if(d.modelCall)line.append(ModelEvidence.summary(d.modelCall.request,d.modelCall));
-        if(d.toolEvents?.length){
-          const tools=el("details");tools.append(el("summary","MCP 调用参数与返回值"),el("pre",ModelEvidence.stringify(d.toolEvents)));line.append(tools);
-        }
-        if(d.node.error)line.append(el("div",d.node.error.message,"ag-error"));
-        line.append(evidenceLink("节点详情","./logs.html?runId="+turn.runId+"&nodeId="+encodeURIComponent(n.id)));target.append(line);
-      }
-    }catch(e){target.textContent=e.message;delete target.dataset.loaded;}
-  }
-  function renderChat(s){
-    turnRunning=s.turns.some(t=>!["succeeded","failed","cancelled"].includes(t.status));
-    $("history-gap").hidden=!s.readOnly;
-    $("message-form").hidden=!mayDebug()||Boolean(s.readOnly);
-    $("chat-input").disabled=!mayDebug()||Boolean(s.readOnly);
-    updateSend();
-    const option=$("session-picker").selectedOptions[0];
-    if(option&&option.value===s.id&&s.createdAt)option.textContent=sessionLabel(s);
-    const list=$("chat-messages"),near=list.scrollHeight-list.scrollTop-list.clientHeight<60;
-    const key=JSON.stringify(s);if(key===lastState)return turnRunning;lastState=key;
-    const opened=new Set([...list.querySelectorAll("details[open]")].map(d=>d.dataset.id));list.replaceChildren();
-    if(s.opening)list.append(el("div",s.opening,"ag-bubble"));
-    for(const turn of s.turns){
-      list.append(el("div",turn.question,"ag-bubble user"));
-      const trace=el("details",null,"ag-trace");trace.dataset.id=turn.runId;trace.open=opened.has(turn.runId);
-      const statuses={queued:"等待执行",running:"执行中",waiting_approval:"等待人工确认",succeeded:"生成完成",failed:"执行失败",cancelled:"已取消"};
-      const degraded=turn.degradedCount>0?" · "+turn.degradedCount+" 处降级":turn.outputs?.some(o=>o.degradation)?" · 已降级":"";
-      trace.append(el("summary",(statuses[turn.status]||turn.status)+degraded+" · 主图 v"+turn.workflowRevision));
-      if(["succeeded","failed","cancelled"].includes(turn.status)){
-        const body=el("div",null,"ag-trace-body");trace.append(body);
-        trace.ontoggle=()=>{if(trace.open)void traceDetails(turn,body);};if(trace.open)void traceDetails(turn,body);
-      }
-      trace.append(evidenceLink("查看请求 · 运行日志","./logs.html?runId="+turn.runId));
-      list.append(trace);
-      if(turn.degradedCount||turn.error){
-        const next=link(turn.degradedCount?"核对降级和业务回执 ↗":"查看失败节点 ↗","./logs.html?runId="+turn.runId,"ws-link");
-        next.target="_blank";next.rel="noopener";list.append(next);
-      }
-      if(turn.outputs?.length){
-        const text=turn.outputs.map(o=>o.text).join("\n"),bubble=el("div",text,"ag-bubble");
-        list.append(bubble);
-        if(text.length>240){
-          bubble.classList.add("short-answer");
-          const expand=el("button","展开完整答复","ws-link");
-          expand.type="button";expand.onclick=()=>{expand.textContent=bubble.classList.toggle("short-answer")?"展开完整答复":"收起答复";};
-          list.append(expand);
-        }
-      }
-      else if(turn.error)list.append(el("div",turn.error.message||turn.error.code,"ag-error"));
-      else if(!["succeeded","cancelled","failed"].includes(turn.status))list.append(el("p",turn.activeNodes?.length?turn.activeNodes.map(n=>n.name).join("、")+" · "+statuses[turn.status]:statuses[turn.status]||turn.status,"ws-muted"));
+      line.append(item);
     }
-    if(near||!s.turns.length)list.scrollTop=list.scrollHeight;
+  }
+
+  function sessionWriteLabel(turn, node, graph) {
+    if (turn.status !== "succeeded" || turn.outputs?.some(output => output.terminal)) return "未提交";
+    const writes = turn.sessionWrites?.[node.config.key];
+    const winner = Array.isArray(writes) && writes.at(-1);
+    if (!winner) return "没有提交记录";
+    if (winner === node.id) return "已提交 · " + node.name;
+    return "已被覆盖 · 采用 " + (graph.get(winner)?.name || winner);
+  }
+
+  function nodeEvidence(turn, node, detail, flows, graph) {
+    const output = detail.output || {};
+    const line = el("div", null, "ag-trace-line");
+    if (node.config.agentRole === "resources") {
+      appendKnowledgeHits(line, output.hits);
+    } else if (node.config.agentRole === "intent") {
+      line.append(el("strong", "识别意图 · " + intentName(output.structured?.intent, flows)));
+    } else if (node.type === "flowReturn" && node.config.systemKey) {
+      const key = node.config.systemKey;
+      line.append(el("strong", "前置工作流 · " + node.name));
+      if (Object.hasOwn(output.system || {}, key)) {
+        const variable = el("details");
+        variable.append(el("summary", "系统变量 · system." + key), el("pre", ModelEvidence.stringify(output.system[key])));
+        line.append(variable);
+      }
+    } else if (node.type === "flowReturn") {
+      line.append(el("strong", "业务流程 · " + node.name + " · 修订 " + (detail.origin?.revision || "")));
+    } else if (node.type === "variable") {
+      const {scope, key} = node.config;
+      const title = scope === "session" ? "会话变量" : "消息变量";
+      const variable = el("details");
+      variable.append(el("summary", title + " · " + scope + "." + key));
+      if (scope === "session") variable.append(el("div", sessionWriteLabel(turn, node, graph)));
+      if (Object.hasOwn(output[scope] || {}, key)) variable.append(el("pre", ModelEvidence.stringify(output[scope][key])));
+      line.append(variable);
+    } else if (node.type === "api") {
+      const status = output.apiCall?.status || detail.node.error?.apiCall?.status || "未返回";
+      line.append(el("strong", node.name + " · HTTP " + status));
+    } else if (!detail.toolEvents?.length && !detail.node.error && !detail.modelCall) {
+      return null;
+    }
+
+    if (detail.modelCall) line.append(ModelEvidence.summary(detail.modelCall.request, detail.modelCall));
+    if (detail.toolEvents?.length) {
+      const tools = el("details");
+      tools.append(el("summary", "MCP 调用参数与返回值"), el("pre", ModelEvidence.stringify(detail.toolEvents)));
+      line.append(tools);
+    }
+    if (detail.node.error) line.append(el("div", detail.node.error.message, "ag-error"));
+    line.append(evidenceLink("节点详情", "./logs.html?runId=" + turn.runId + "&nodeId=" + encodeURIComponent(node.id)));
+    return line;
+  }
+
+  async function traceDetails(turn, target) {
+    if (target.dataset.loaded) return;
+    target.dataset.loaded = "1";
+    target.textContent = "正在读取节点回执…";
+    try {
+      const {entries, flows, graph} = await traceData(turn.runId);
+      target.replaceChildren();
+      // 先交代降级和实际分流，再按原有顺序列出各节点证据。
+      for (const {node, detail} of entries) {
+        const card = ModelEvidence.recovery(node.id, detail.output, node.name);
+        if (!card) continue;
+        card.append(evidenceLink("查看降级节点日志", "./logs.html?runId=" + turn.runId + "&nodeId=" + encodeURIComponent(node.id)));
+        target.append(card);
+      }
+      const route = routeSummary(entries, flows, graph);
+      if (route) target.append(route);
+      for (const {node, detail} of entries) {
+        const line = nodeEvidence(turn, node, detail, flows, graph);
+        if (line) target.append(line);
+      }
+    } catch (error) {
+      target.textContent = error.message;
+      delete target.dataset.loaded;
+    }
+  }
+
+  const turnStatuses = {
+    queued: "等待执行", running: "执行中", waiting_approval: "等待人工确认",
+    succeeded: "生成完成", failed: "执行失败", cancelled: "已取消"
+  };
+  const turnFinished = turn => ["succeeded", "failed", "cancelled"].includes(turn.status);
+
+  function appendTurnTrace(list, turn, opened) {
+    const trace = el("details", null, "ag-trace");
+    trace.dataset.id = turn.runId;
+    trace.open = opened.has(turn.runId);
+    let degraded = "";
+    if (turn.degradedCount > 0) degraded = " · " + turn.degradedCount + " 处降级";
+    else if (turn.outputs?.some(output => output.degradation)) degraded = " · 已降级";
+    const status = turnStatuses[turn.status] || turn.status;
+    trace.append(el("summary", status + degraded + " · 主图 v" + turn.workflowRevision));
+
+    if (turnFinished(turn)) {
+      const body = el("div", null, "ag-trace-body");
+      trace.append(body);
+      trace.ontoggle = () => { if (trace.open) void traceDetails(turn, body); };
+      if (trace.open) void traceDetails(turn, body);
+    }
+    const logs = "./logs.html?runId=" + turn.runId;
+    trace.append(evidenceLink("查看请求 · 运行日志", logs));
+    list.append(trace);
+    if (turn.degradedCount || turn.error) {
+      const next = link(turn.degradedCount ? "核对降级和业务回执 ↗" : "查看失败节点 ↗", logs, "ws-link");
+      next.target = "_blank";
+      next.rel = "noopener";
+      list.append(next);
+    }
+  }
+
+  function appendTurnReply(list, turn) {
+    if (turn.outputs?.length) {
+      const text = turn.outputs.map(output => output.text).join("\n");
+      const bubble = el("div", text, "ag-bubble");
+      list.append(bubble);
+      if (text.length > 240) {
+        bubble.classList.add("short-answer");
+        const expand = el("button", "展开完整答复", "ws-link");
+        expand.type = "button";
+        expand.onclick = () => {
+          expand.textContent = bubble.classList.toggle("short-answer") ? "展开完整答复" : "收起答复";
+        };
+        list.append(expand);
+      }
+    } else if (turn.error) {
+      list.append(el("div", turn.error.message || turn.error.code, "ag-error"));
+    } else if (!turnFinished(turn)) {
+      const status = turnStatuses[turn.status];
+      const progress = turn.activeNodes?.length
+        ? turn.activeNodes.map(node => node.name).join("、") + " · " + status
+        : status || turn.status;
+      list.append(el("p", progress, "ws-muted"));
+    }
+  }
+
+  function renderChat(snapshot) {
+    turnRunning = snapshot.turns.some(turn => !turnFinished(turn));
+    $("history-gap").hidden = !snapshot.readOnly;
+    $("message-form").hidden = !mayDebug() || Boolean(snapshot.readOnly);
+    $("chat-input").disabled = !mayDebug() || Boolean(snapshot.readOnly);
+    updateSend();
+    const option = $("session-picker").selectedOptions[0];
+    if (option && option.value === snapshot.id && snapshot.createdAt) option.textContent = sessionLabel(snapshot);
+
+    const list = $("chat-messages");
+    const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 60;
+    const key = JSON.stringify(snapshot);
+    if (key === lastState) return turnRunning;
+    lastState = key;
+
+    const opened = new Set([...list.querySelectorAll("details[open]")].map(item => item.dataset.id));
+    list.replaceChildren();
+    if (snapshot.opening) list.append(el("div", snapshot.opening, "ag-bubble"));
+    for (const turn of snapshot.turns) {
+      list.append(el("div", turn.question, "ag-bubble user"));
+      appendTurnTrace(list, turn, opened);
+      appendTurnReply(list, turn);
+    }
+    if (nearBottom || !snapshot.turns.length) list.scrollTop = list.scrollHeight;
     return turnRunning;
   }
-  async function refreshChat(){
-    clearTimeout(poll);const ticket=++sessionTicket,id=session;if(!id)return;
-    try{
-      const s=await request(agentPath+"/sessions/"+id);if(ticket!==sessionTicket)return;
+
+  function stopPolling() {
+    clearTimeout(poll);
+    // clearTimeout 无法取消已经发出的请求，旧回执和旧错误都要忽略。
+    return ++sessionTicket;
+  }
+
+  async function refreshChat() {
+    const ticket = stopPolling();
+    const id = session;
+    if (!id) return;
+    try {
+      const snapshot = await request(agentPath + "/sessions/" + id);
+      if (ticket !== sessionTicket) return;
       loadNotice("chat-load");
-      if(renderChat(s))poll=setTimeout(refreshChat,650);
-    }catch(e){
-      if(ticket!==sessionTicket)return;
-      $("send-turn").disabled=true;
-      loadNotice("chat-load","会话读取失败。"+e.message,refreshChat);
-      poll=setTimeout(refreshChat,2000);
+      if (renderChat(snapshot)) poll = setTimeout(refreshChat, 650);
+    } catch (failure) {
+      if (ticket !== sessionTicket) return;
+      $("send-turn").disabled = true;
+      loadNotice("chat-load", "会话读取失败。" + failure.message, refreshChat);
+      poll = setTimeout(refreshChat, 2000);
     }
   }
-  async function selectSession(id){
-    $("chat-input").disabled=$("send-turn").disabled=true;
-    loadNotice("chat-load","正在读取会话…");
+
+  async function selectSession(id) {
+    $("chat-input").disabled = $("send-turn").disabled = true;
+    loadNotice("chat-load", "正在读取会话…");
     updateSend();
-    clearTimeout(poll);sessionTicket++;session=id;lastState="";
-    $("chat-messages").replaceChildren();$("history-gap").hidden=true;
-    $("message-form").hidden=!mayDebug();
+    stopPolling();
+    session = id;
+    lastState = "";
+    $("chat-messages").replaceChildren();
+    $("history-gap").hidden = true;
+    $("message-form").hidden = !mayDebug();
     $("chat-input").removeAttribute("aria-invalid");
-    $("chat-input").value=chatDrafts.get(id)?.text||"";$("chat-status").textContent="";
-    const nav=new URL(location.href);
-    nav.searchParams.set("agent",aid);nav.searchParams.set("session",id);
-    history.replaceState(history.state,"",nav);$("session-picker").value=id;await refreshChat();
+    $("chat-input").value = chatDrafts.get(id)?.text || "";
+    $("chat-status").textContent = "";
+    const nav = new URL(location.href);
+    nav.searchParams.set("agent", aid);
+    nav.searchParams.set("session", id);
+    history.replaceState(history.state, "", nav);
+    $("session-picker").value = id;
+    await refreshChat();
   }
-  function sessionLabel(s){
-    const stamp=s.createdAt?new Date(s.createdAt).toLocaleString("zh-CN",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}):"历史会话";
-    return (s.readOnly?"只读 · ":"")+stamp+" · "+s.id.slice(0,4);
+  function sessionLabel(item) {
+    const stamp = item.createdAt
+      ? new Date(item.createdAt).toLocaleString("zh-CN", {month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit"})
+      : "历史会话";
+    return (item.readOnly ? "只读 · " : "") + stamp + " · " + item.id.slice(0, 4);
   }
-  async function sessionList(preferred){
-    const pick=$("session-picker");
-    pick.disabled=$("new-session").disabled=true;
-    loadNotice("chat-load","正在读取调试会话…");
+
+  function renderSessionOptions(picker, items, missing = false) {
+    if (missing) picker.replaceChildren(new Option("未找到指定会话", ""));
+    else picker.replaceChildren();
+    for (const item of items) picker.add(new Option(sessionLabel(item), item.id));
+    if (missing) picker.firstElementChild.disabled = true;
+  }
+
+  async function sessionList(preferred) {
+    const picker = $("session-picker");
+    picker.disabled = $("new-session").disabled = true;
+    loadNotice("chat-load", "正在读取调试会话…");
     let data;
-    try{data=await request(agentPath+"/sessions");}
-    catch(e){
-      loadNotice("chat-load","会话列表读取失败。"+e.message,()=>sessionList(preferred));
+    try {
+      data = await request(agentPath + "/sessions");
+    } catch (failure) {
+      loadNotice("chat-load", "会话列表读取失败。" + failure.message, () => sessionList(preferred));
       return;
     }
-    // 旧链接可能不在最近 50 项中。仅打开指定的会话，避免在另一会话误发。
-    if(preferred&&!data.items.some(s=>s.id===preferred)){
-      try{
-        const older=await request(agentPath+"/sessions/"+encodeURIComponent(preferred));
-        data.items.push(older);preferred=older.id;
-      }catch(e){
-        pick.disabled=false;$("new-session").disabled=!mayDebug();
-        loadNotice("chat-load","未能读取指定会话。"+e.message,()=>sessionList(preferred));
-        $("session-picker").replaceChildren(new Option("未找到指定会话",""));
-        for(const s of data.items)$("session-picker").add(new Option(sessionLabel(s),s.id));
-        $("session-picker").firstElementChild.disabled=true;
+    // 旧链接可能不在最近 50 项中。找不到时不默认打开其他会话，避免误发。
+    if (preferred && !data.items.some(item => item.id === preferred)) {
+      try {
+        const older = await request(agentPath + "/sessions/" + encodeURIComponent(preferred));
+        data.items.push(older);
+        preferred = older.id;
+      } catch (failure) {
+        picker.disabled = false;
+        $("new-session").disabled = !mayDebug();
+        loadNotice("chat-load", "未能读取指定会话。" + failure.message, () => sessionList(preferred));
+        renderSessionOptions(picker, data.items, true);
         return;
       }
     }
+
     loadNotice("chat-load");
-    pick.disabled=!data.items.length;$("new-session").disabled=!mayDebug();
-    pick.replaceChildren();
-    for(const s of data.items)pick.add(new Option(sessionLabel(s),s.id));
-    if(data.items.length)await selectSession(preferred||data.items[0].id);
-    else if(mayDebug())await newSession();
-    else loadNotice("chat-load","暂无可查看的会话。新建会话需要调试权限。");
+    picker.disabled = !data.items.length;
+    $("new-session").disabled = !mayDebug();
+    renderSessionOptions(picker, data.items);
+    if (data.items.length) await selectSession(preferred || data.items[0].id);
+    else if (mayDebug()) await newSession();
+    else loadNotice("chat-load", "暂无可查看的会话。新建会话需要调试权限。");
   }
-  async function newSession(){
-    if(!mayDebug()||!agent||$("new-session").disabled)return;
-    const fromButton=document.activeElement===$("new-session");
-    clearTimeout(poll);sessionTicket++;
-    $("session-picker").disabled=$("new-session").disabled=$("chat-input").disabled=$("send-turn").disabled=true;
+
+  async function newSession() {
+    const button = $("new-session");
+    if (!mayDebug() || !agent || button.disabled) return;
+    const fromButton = document.activeElement === button;
+    stopPolling();
+    $("session-picker").disabled = button.disabled = $("chat-input").disabled = $("send-turn").disabled = true;
     // 回执丢失时后端可能已建好会话，重试沿用原编号，明确成功后才开始下一笔。
-    pendingSessionId??=crypto.randomUUID();
-    try{
-      const s=await request(agentPath+"/sessions","POST",{id:pendingSessionId});
-      pendingSessionId=null;
-      $("new-session").textContent="新会话";
-      await sessionList(s.id);
-    }catch(e){
-      $("session-picker").disabled=!session;$("new-session").disabled=!mayDebug();
-      $("new-session").textContent="重试新会话";
-      error("chat-status",e.message+" 请点击「重试新会话」继续。");lastState="";await refreshChat();
-    }finally{
-      if(fromButton&&document.activeElement===document.body){
-        const target=pendingSessionId?$("new-session"):$("chat-input");
-        if(!target.disabled)target.focus({preventScroll:true});
+    pendingSessionId ??= crypto.randomUUID();
+    try {
+      const created = await request(agentPath + "/sessions", "POST", {id: pendingSessionId});
+      pendingSessionId = null;
+      button.textContent = "新会话";
+      await sessionList(created.id);
+    } catch (failure) {
+      $("session-picker").disabled = !session;
+      button.disabled = !mayDebug();
+      button.textContent = "重试新会话";
+      error("chat-status", failure.message + " 请点击「重试新会话」继续。");
+      lastState = "";
+      await refreshChat();
+    } finally {
+      if (fromButton && document.activeElement === document.body) {
+        const target = pendingSessionId ? button : $("chat-input");
+        if (!target.disabled) target.focus({preventScroll: true});
       }
     }
   }
-  async function send(e){
-    e.preventDefault();if(!mayDebug()||!session||busy||$("send-turn").disabled)return;
-    if(dirty){error("chat-status","请先保存配置，再调试新消息。");return;}
-    const input=$("chat-input"),message=input.value.trim();
-    if(!message){
-      error("chat-status","请输入调试消息。");
-      input.setAttribute("aria-invalid","true");
+
+  async function send(event) {
+    event.preventDefault();
+    if (!mayDebug() || !session || busy || $("send-turn").disabled) return;
+    if (dirty) {
+      error("chat-status", "请先保存配置，再调试新消息。");
+      return;
+    }
+    const input = $("chat-input");
+    const message = input.value.trim();
+    if (!message) {
+      error("chat-status", "请输入调试消息。");
+      input.setAttribute("aria-invalid", "true");
       input.focus();
       return;
     }
-    if(sending.has(session))return;
-    const current=session;
-    let draft=chatDrafts.get(current);
-    if(!draft||draft.text!==input.value){
-      draft={text:input.value};
-      chatDrafts.set(current,draft);
+    if (sending.has(session)) return;
+
+    const current = session;
+    let draft = chatDrafts.get(current);
+    if (!draft || draft.text !== input.value) {
+      draft = {text: input.value};
+      chatDrafts.set(current, draft);
     }
-    draft.pending??={id:crypto.randomUUID(),message};
+    draft.pending ??= {id: crypto.randomUUID(), message};
     sending.add(current);
-    $("send-turn").disabled=true;
-    try{
-      await request(agentPath+"/sessions/"+current+"/turns","POST",draft.pending);
-      if(session===current)turnRunning=true;
-    }catch(ex){
-      if(session===current){
-        if(ex.code==="SESSION_HISTORY_INCOMPLETE"){
-          $("chat-input").disabled=true;
-          $("chat-status").textContent="";
-          await refreshChat();
-        }else{
-          error("chat-status",ex.message);
-        }
+    $("send-turn").disabled = true;
+    try {
+      await request(agentPath + "/sessions/" + current + "/turns", "POST", draft.pending);
+      if (session === current) turnRunning = true;
+    } catch (failure) {
+      if (session !== current) return;
+      if (failure.code === "SESSION_HISTORY_INCOMPLETE") {
+        $("chat-input").disabled = true;
+        $("chat-status").textContent = "";
+        await refreshChat();
+      } else {
+        error("chat-status", failure.message);
       }
       return;
-    }finally{
+    } finally {
       sending.delete(current);
-      if(session===current)updateSend();
+      if (session === current) updateSend();
     }
+
     // 一次回执只清理提交时的草稿。即使后来输入了相同文字，也属于新草稿。
-    if(chatDrafts.get(current)===draft){
+    if (chatDrafts.get(current) === draft) {
       chatDrafts.delete(current);
-      if(session===current&&input.value===draft.text)input.value="";
+      if (session === current && input.value === draft.text) input.value = "";
     }
-    if(session===current){$("chat-status").textContent="";await refreshChat();}
+    if (session === current) {
+      $("chat-status").textContent = "";
+      await refreshChat();
+    }
   }
   let ticket=0;
   let directory,creation;
@@ -685,59 +977,115 @@
     applyPermissions();
     await sessionList(query.get("session"));
   }
-  async function init(){
-    if(!aid){
-      pagedCatalog=await AgentPicker.health;
+  async function init() {
+    if (!aid) {
+      pagedCatalog = await AgentPicker.health;
       applyPermissions();
-      if(!pagedCatalog){list();return;}
-      directory=DirectoryUI.management({kind:"agents",host:$("agents"),input:$("agent-q"),render:renderAgents});
-      await directory.initial();return;
-    }
-    if(query.has("listPage"))document.querySelector('.ag-title-group a').href=DirectoryUI.back("agents",query,aid);
-    $("agent-list-page").hidden=true;$("agent-editor").hidden=false;mobile("config");
-    await loadEditor();
-  }
-  $("agent-q").oninput=()=>list();$("open-template").onclick=async()=>{try{const t=await request(endpoint+"/template","POST",{});location.href=localLink(t.id);}catch(e){error("list-status",e.message);}};
-  const createDialog=$("agent-create"),createName=$("create-name");
-  function creating(active){
-    $("commit-create").disabled=active||!access.can("edit");
-    $("commit-create").textContent=active?"创建中…":"创建并配置";
-    createName.readOnly=active;
-    if(creation)creation.box.inert=active;
-    $("create-form").setAttribute("aria-busy",String(active));
-    $("create-pending").hidden=!active;
-  }
-  $("new-agent").onclick=()=>{
-    creation?.box.remove();
-    creation=directory?DirectoryUI.creation("agents",directory.category):null;
-    if(creation)createName.closest("label").after(creation.box);
-    createId=crypto.randomUUID();creating(false);$("create-error").textContent="";
-    createName.value="";createName.removeAttribute("aria-invalid");createDialog.showModal();createName.focus();
-  };
-  createName.oninput=()=>{createName.removeAttribute("aria-invalid");$("create-error").textContent="";};
-  $("dismiss-create").onclick=()=>createDialog.close();
-  $("create-form").onsubmit=async e=>{
-    e.preventDefault();
-    if(!access.can("edit")||$("commit-create").disabled||!createDialog.open)return;
-    const id=createId,name=createName.value;
-    if(!name.trim()){
-      error("create-error","请填写 Agent 名称。");createName.setAttribute("aria-invalid","true");createName.focus();return;
-    }
-    const current=()=>createDialog.open&&createId===id;
-    $("create-error").textContent="";creating(true);
-    try{
-      const a=await request(endpoint,"POST",{id,...creation?.read(),config:{name,persona:"你是一位服务助手。请结合本轮资料回答用户。",opening:"你好，有什么可以帮你？"}});
-      // 已关闭或重开表单时只刷新目录，旧回执不能夺走另一份草稿。
-      if(!current()){
-        WorkspaceUI.toast("已创建 "+a.config.name);
-        if(directory)void directory.refresh();else void list();
+      if (!pagedCatalog) {
+        list();
         return;
       }
-      const url="./agents.html?agent="+a.id;location.href=directory?directory.detail(url):url;
-    }catch(ex){
-      if(!current()){WorkspaceUI.toast("请核对上一次创建结果。"+ex.message);return;}
-      error("create-error",ex.message);createName.focus();
-    }finally{if(current())creating(false);}
+      directory = DirectoryUI.management({
+        kind: "agents", host: $("agents"), input: $("agent-q"), render: renderAgents
+      });
+      await directory.initial();
+      return;
+    }
+    if (query.has("listPage")) {
+      document.querySelector(".ag-title-group a").href = DirectoryUI.back("agents", query, aid);
+    }
+    $("agent-list-page").hidden = true;
+    $("agent-editor").hidden = false;
+    mobile("config");
+    await loadEditor();
+  }
+
+  $("agent-q").oninput = () => list();
+  $("open-template").onclick = async () => {
+    try {
+      const template = await request(endpoint + "/template", "POST", {});
+      location.href = localLink(template.id);
+    } catch (e) {
+      error("list-status", e.message);
+    }
+  };
+
+  const createDialog = $("agent-create");
+  const createName = $("create-name");
+
+  function creating(active) {
+    $("commit-create").disabled = active || !access.can("edit");
+    $("commit-create").textContent = active ? "创建中…" : "创建并配置";
+    createName.readOnly = active;
+    if (creation) creation.box.inert = active;
+    $("create-form").setAttribute("aria-busy", String(active));
+    $("create-pending").hidden = !active;
+  }
+
+  function clearNameError() {
+    createName.removeAttribute("aria-invalid");
+    $("create-error").textContent = "";
+  }
+
+  $("new-agent").onclick = () => {
+    creation?.box.remove();
+    creation = directory ? DirectoryUI.creation("agents", directory.category) : null;
+    if (creation) createName.closest("label").after(creation.box);
+    // 重试沿用本次表单的编号。关闭后再次打开，才申请新的编号。
+    createId = crypto.randomUUID();
+    creating(false);
+    clearNameError();
+    createName.value = "";
+    createDialog.showModal();
+    createName.focus();
+  };
+  createName.oninput = clearNameError;
+  $("dismiss-create").onclick = () => createDialog.close();
+
+  $("create-form").onsubmit = async event => {
+    event.preventDefault();
+    if (!access.can("edit") || $("commit-create").disabled || !createDialog.open) return;
+    const id = createId;
+    const name = createName.value;
+    if (!name.trim()) {
+      error("create-error", "请填写 Agent 名称。");
+      createName.setAttribute("aria-invalid", "true");
+      createName.focus();
+      return;
+    }
+
+    const sameDialog = () => createDialog.open && createId === id;
+    $("create-error").textContent = "";
+    creating(true);
+    try {
+      const agent = await request(endpoint, "POST", {
+        id,
+        ...creation?.read(),
+        config: {
+          name,
+          persona: "你是一位服务助手。请结合本轮资料回答用户。",
+          opening: "你好，有什么可以帮你？"
+        }
+      });
+      // 已关闭或重开表单时只刷新目录，旧回执不能夺走另一份草稿。
+      if (!sameDialog()) {
+        WorkspaceUI.toast("已创建 " + agent.config.name);
+        if (directory) void directory.refresh();
+        else void list();
+        return;
+      }
+      const url = "./agents.html?agent=" + agent.id;
+      location.href = directory ? directory.detail(url) : url;
+    } catch (ex) {
+      if (!sameDialog()) {
+        WorkspaceUI.toast("请核对上一次创建结果。" + ex.message);
+        return;
+      }
+      error("create-error", ex.message);
+      createName.focus();
+    } finally {
+      if (sameDialog()) creating(false);
+    }
   };
   $("ag-name").oninput=()=>{$("ag-name").removeAttribute("aria-invalid");flag();};
   $("ag-opening").oninput=flag;
@@ -750,9 +1098,13 @@
     if(e.target.value.trim())chatDrafts.set(session,{text:e.target.value});
     else chatDrafts.delete(session);
   };
-  $("save-agent").onclick=()=>save(false);$("sync-agent").onclick=()=>save(true);
-  $("message-form").onsubmit=send;$("new-session").onclick=newSession;$("session-picker").onchange=e=>selectSession(e.target.value);
-  $("tab-config").onclick=()=>mobile("config");$("tab-chat").onclick=()=>mobile("chat");
+  $("save-agent").onclick = () => save(false);
+  $("sync-agent").onclick = () => save(true);
+  $("message-form").onsubmit = send;
+  $("new-session").onclick = newSession;
+  $("session-picker").onchange = event => selectSession(event.target.value);
+  $("tab-config").onclick = () => mobile("config");
+  $("tab-chat").onclick = () => mobile("chat");
   window.addEventListener("pagehide",()=>{sessionTicket++;clearTimeout(poll);});
   window.addEventListener("beforeunload",event=>{
     if(!dirty&&!chatDrafts.size)return;
