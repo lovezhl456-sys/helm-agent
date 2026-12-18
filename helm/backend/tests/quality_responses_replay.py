@@ -80,10 +80,14 @@ def run():
                     assert not case[side].get("error"), case[side].get("error")
                     assert case[side]["outputs"][0]["text"] == lab.model.reply
                     decisions[side] = [d for d in case[side]["decisions"] if d["nodeId"] == "answer"]
-                    assert len(decisions[side]) == 4
+                    calls = decisions[side]
+                    assert len(calls) == 4
+                    # 第 1 轮两次调用同一工具。即使强制重跑，历史对照也必须逐次对应。
+                    assert [call["occurrence"] for call in calls] == [0, 0, 1, 0]
+                    assert [call["historicalCallId"] for call in calls] == [call["callId"] for call in original]
+                    assert not any("toolEvidence" in call for call in calls if call["resultSource"] == "history")
                 assert len(posts) - n == (4 if force else 2)
                 if not force:
-                    assert [d["historicalCallId"] for d in decisions["baseline"]] == [c["callId"] for c in original]
                     assert [d["inputMd5"] for d in decisions["baseline"]] == [c["inputMd5"] for c in original]
                     assert all(d["resultSource"] == "history" for d in decisions["baseline"])
                 return decisions

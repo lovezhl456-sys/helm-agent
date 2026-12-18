@@ -88,6 +88,45 @@ def setup_write(lab):
     return api
 
 
+def assert_delivery(lab, turn, expected_arm, expected_release, reason=""):
+    """核对分组和实际执行，防止把未入组的稳定版流量当成 A 组。"""
+    assignment = turn["assignment"]
+    assert assignment["arm"] == expected_arm
+    assert assignment["reason"] == reason
+    assert assignment["assignedReleaseId"] == turn["releaseId"] == expected_release
+    detail = lab.wait(turn["runId"])
+    exposure = detail["exposure"]
+    assert exposure["arm"] == expected_arm and exposure["reason"] == reason
+    assert exposure["releaseId"] == exposure["assignedReleaseId"] == expected_release
+    assert exposure["runId"] == turn["runId"]
+
+
+def check_upstream_groups(lab, experiment, candidate_release):
+    # 首轮没有分组，后补合法分组也不能改变本场会话的决定。
+    without_group = uid()
+    for group in ({}, upstream(experiment, "B")):
+        turn = lab.turn(session=without_group, **group)
+        assert_delivery(lab, turn, "excluded", lab.release, "missing_upstream_group")
+
+    invalid_groups = [
+        (upstream(uid(), "B"), "wrong_experiment"),
+        (upstream(experiment, "B", 0), "stale_group"),
+        (upstream(experiment, "bad"), "unknown_group"),
+        ({"upstreamGroup": {"experimentId": experiment, "groupKey": "B"}}, "stale_group"),
+    ]
+    for group, reason in invalid_groups:
+        turn = lab.turn(session=uid(), **group)
+        assert_delivery(lab, turn, "excluded", lab.release, reason)
+
+    baseline = lab.turn(session=uid(), **upstream(experiment, "A"))
+    assert_delivery(lab, baseline, "A", lab.release)
+    # 已入组会话也要保持首轮的分配，不能被后一轮输入带到其他版本。
+    trial = uid()
+    for group in ("B", "A"):
+        turn = lab.turn(session=trial, **upstream(experiment, group))
+        assert_delivery(lab, turn, "B", candidate_release)
+
+
 def hash_rollout(lab):
     stages=[{"targetBps":p,"metrics":[{"metricId":"successRate","sampleUnit":"user","absoluteLimit":95}]}
             for p in (500,2000,5000,10000)]
@@ -106,9 +145,9 @@ def hash_rollout(lab):
         assert current["activeBps"]==stage["targetBps"]
         for user,arm in [(user_b,"B"),(user_a,"A")]:
             for i in range(2):
-                r=lab.turn("查询订单 "+str(i),session=uid(),userId=user)
-                assert r["assignment"]["arm"]==arm
-                lab.wait(r["runId"])
+                turn = lab.turn("查询订单 " + str(i), session=uid(), userId=user)
+                assert turn["assignment"]["bucket"] == bucket(user)
+                assert_delivery(lab, turn, arm, g["releaseId"] if arm == "B" else lab.release)
         summary=lab.call("GET",base)["recommendation"]["metrics"][0]
         assert (summary["aSamples"],summary["bSamples"])==(1,1),summary
     approval=approve(lab,exp)
@@ -169,24 +208,7 @@ def run():
         assert lab.call("GET",base)["activeBps"]==0
         previous=effect(lab,exp,approval,1)
         assert lab.call("POST",base+"/effects",previous,source=True)["duplicate"]
-        noid=uid()
-        for extra in ({},upstream(exp,"B")):
-            turn=lab.turn(session=noid,**extra)
-            assert turn["assignment"]["arm"]=="excluded",turn
-            lab.wait(turn["runId"])
-        for bad in [upstream(uid(),"B"),upstream(exp,"B",0),upstream(exp,"bad"),
-                    {"upstreamGroup":{"experimentId":exp,"groupKey":"B"}}]:
-            t=lab.turn(session=uid(),**bad)
-            assert t["assignment"]["arm"]=="excluded",t
-            lab.wait(t["runId"])
-        trial=uid()
-        for arm in "AB":
-            t=lab.turn(session=trial if arm=="B" else uid(),**upstream(exp,arm))
-            assert t["assignment"]["arm"]==arm
-            lab.wait(t["runId"])
-        sticky=lab.turn(session=trial,**upstream(exp,"A"))
-        assert sticky["assignment"]["arm"]=="B"
-        lab.wait(sticky["runId"])
+        check_upstream_groups(lab, exp, g["releaseId"])
         pending=approve(lab,exp)
         assert lab.call("GET",base)["status"]=="pending_effect"
         policy(lab,repairMode="confirm",riskRules=[{"itemId":"refund","evidenceType":"rule",
