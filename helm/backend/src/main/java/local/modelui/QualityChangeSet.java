@@ -298,7 +298,14 @@ final class QualityChangeSet {
             }
 
             check(Set.of("description", "inputSchema").contains(field));
-            if (field.equals("inputSchema")) QualityToolEvidence.checkSchema(after);
+            if (field.equals("inputSchema")) {
+                if (nodeConfig.has("toolPolicy")) {
+                    // 工具定义仍须为对象，内部引用与组合约束按派发时的同一规则预检。
+                    check("object".equals(after.path("type").asText()));
+                    try { McpToolPolicy.checkSchema(after); }
+                    catch (ApiError unsupported) { throw invalid(); }
+                } else QualityToolEvidence.checkSchema(after);
+            }
             ObjectNode chosen = null;
             for (JsonNode definition : pinned.path("tools")) {
                 if (tool.name().equals(definition.path("name").asText())) chosen = (ObjectNode) definition;

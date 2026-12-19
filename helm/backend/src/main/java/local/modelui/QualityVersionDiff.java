@@ -14,6 +14,7 @@ final class QualityVersionDiff {
         Map.entry("personaModules","人设模块"),Map.entry("libraries","知识库"),Map.entry("tools","MCP 工具"),
         Map.entry("flows","业务流程"),Map.entry("preprocessors","预处理流程"),Map.entry("contentTags","内容标签"),
         Map.entry("modelId","模型"),Map.entry("reasoningEffort","推理强度"),Map.entry("fastMode","Fast 模式"),
+        Map.entry("backupModelId","备用模型"),Map.entry("toolCallMode","工具调用模式"),Map.entry("toolPolicy","工具执行要求"),
         Map.entry("instruction","系统提示词"),Map.entry("template","提示模板"),Map.entry("format","输出格式"),
         Map.entry("apiRevision","接口修订"),Map.entry("apiId","接口"),Map.entry("functionVersion","函数版本"),
         Map.entry("functionId","函数"),Map.entry("libraryId","知识库"),Map.entry("mcpTools","工具"),
@@ -54,7 +55,16 @@ final class QualityVersionDiff {
         for(var key:fields){
             if("origin".equals(key)||cfg.path(key).equals(prev.path(key)))continue;
             var value=cfg.path(key);
-            if(!FIELDS.containsKey(key)||Set.of("bindings","onError","condition","outputSchema").contains(key)){
+            if("toolCallMode".equals(key)){
+                parts.add(label(key)+" "+("strict".equals(value.asText())?"严格":"兼容"));
+            }else if("toolPolicy".equals(key)){
+                String policy=switch(value.path("mode").asText()){
+                    case "required" -> value.has("batchSize")?"固定一批 "+value.path("batchSize").asInt()+" 次":"必须调用工具";
+                    case "receipt" -> "校验业务回执 "+shortId(J.hash(value));
+                    default -> "自动";
+                };
+                parts.add(label(key)+" "+policy);
+            }else if(!FIELDS.containsKey(key)||Set.of("bindings","onError","condition","outputSchema").contains(key)){
                 parts.add(label(key)+" "+(value.isMissingNode()?"—":"已设定 "+shortId(J.hash(value))));
             }else parts.add(label(key)+" "+describe(value));
         }

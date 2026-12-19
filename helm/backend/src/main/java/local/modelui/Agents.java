@@ -268,6 +268,7 @@ final class Agents {
                 graph = AgentGraphEdits.merge(original, canvas, generated);
             }
             GeneralWorkflows.checkPrefix(graph, generated, cfg.path("preprocessors"));
+            TeamAccess.graph(graph);
             if (!create && (preview || body.has("previewKey") || !selection.isEmpty())) {
                 var comparison = AgentSources.preview(old, previous, cfg, graph, templateRevision, selection, replace);
                 if (preview) return comparison;

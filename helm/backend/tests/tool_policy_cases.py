@@ -175,7 +175,7 @@ def check_policies(rt, model, ledger, primary, backup, server):
     invalid(TEXT, tools=())
     invalid(TEXT, tools=("issue", "revoke"))
     invalid(TEXT, format="json")
-    invalid(REQUIRED, agentRole="answer")
+    assert preflight(request(REQUIRED, agentRole="answer"))["toolPolicy"] == "required"
     for value in (None, True, "2", 2.0, 1.5, 0, -1, 9, 4294967297):
         invalid(dict(REQUIRED, batchSize=value))
     invalid(dict(AUTO, batchSize=1))

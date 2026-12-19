@@ -44,9 +44,21 @@ final class QualityCandidates {
         return base;
     }
 
+    // 后台修复不会继承登录身份。新子图可能首次引入备用模型、默认模型或其他资源。
+    private static void checkMember(Connection c,String actor,JsonNode task,QualityChangeSet draft)throws SQLException{
+        if(actor.isEmpty()||actor.equals("local")||actor.equals("inspection"))return;
+        var row=Db.one(c,"SELECT id,name,actions,resources,revision FROM team_members WHERE id=? AND active=1",actor);
+        if(row==null)throw TeamAccess.denied();
+        var member=TeamAccess.principal(c,row,"");
+        if(!member.can("edit","agents",task.path("agentId").asText())
+                ||!TeamAccess.canReadGraph(member,draft.graph)||!TeamAccess.canReadModels(member,draft.profile))
+            throw TeamAccess.denied();
+    }
+
     // 已有工具继续使用固定定义。仅对新接入的服务读取注册信息，并核对所有工具确实存在。
-    private static String pinDependencies(Quality q,QualityChangeSet draft,JsonNode base) {
+    private static String pinDependencies(Quality q,Connection c,QualityChangeSet draft,JsonNode base,JsonNode task)throws SQLException {
         var bindings=J.obj();
+        var changed=new ArrayList<JsonNode>();
         JsonNode registered=draft.profile.path("nodes");
         ProvidersConfig config=null;
         JsonNode availableModels=null;
@@ -54,20 +66,40 @@ final class QualityCandidates {
             if(!"llm".equals(n.path("type").asText()))continue;
             String id=required(n,"id");
             var old=node(base.path("graph"),id);
-            if(old!=null&&"llm".equals(old.path("type").asText())&&registered.has(id)
-                &&old.path("config").path("modelId").equals(n.path("config").path("modelId"))){
+            var cfg=n.path("config");
+            var prior=old==null?J.obj():old.path("config");
+            boolean sameModel=old!=null&&"llm".equals(old.path("type").asText())&&registered.has(id)
+                    &&prior.path("modelId").equals(cfg.path("modelId"));
+            if(sameModel&&prior.path("toolCallMode").equals(cfg.path("toolCallMode"))
+                    &&prior.path("backupModelId").equals(cfg.path("backupModelId"))
+                    &&prior.path("toolPolicy").equals(cfg.path("toolPolicy"))){
                 bindings.set(id,registered.get(id));
             }else{
-                // 子流程新增节点、显式切换模型时使用新模型指纹，其他节点维持基线绑定。
+                // 只刷新本次升级明确换掉的绑定。策略变化不能顺带漂移到当前默认模型。
                 if(config==null){
                     config=ProvidersConfig.load(q.db.dir);
                     availableModels=config.profile(draft.graph);
                 }
-                config.resolve(n,availableModels);
-                bindings.set(id,availableModels.path("nodes").get(id));
+                var binding=(ObjectNode)availableModels.path("nodes").get(id);
+                var fixed=registered.path(id);
+                if(sameModel){
+                    binding.set("id",fixed.get("id"));
+                    binding.set("fingerprint",fixed.get("fingerprint"));
+                }
+                if(binding.has("backup")&&binding.path("backup").path("id").equals(fixed.path("backup").path("id")))
+                    binding.set("backup",fixed.get("backup"));
+                changed.add(n);
+                bindings.set(id,binding);
             }
         }
         draft.profile.set("nodes",bindings);
+        // 先核对访问范围，再报告模型可用性，避免泄露未授权模型的配置状态。
+        checkMember(c,task.path("requestedBy").asText(),task,draft);
+        checkMember(c,task.path("approval").path("actor").asText(),task,draft);
+        for(var n:changed){
+            ProvidersModel.checkOptions(n.path("config"),config.resolve(n,draft.profile));
+            if(bindings.path(n.path("id").asText()).has("backup"))config.resolveBackup(n,draft.profile);
+        }
         JsonNode previous=draft.profile.path("mcpPinned");
         ObjectNode pins=J.obj(),versions=J.obj();
         for(var node:draft.graph.path("nodes"))for(var value:node.path("config").path("mcpTools")){
@@ -79,10 +111,11 @@ final class QualityCandidates {
                 pins.set(server,definition);
                 versions.set(server,definition.get("revision"));
             }
-            boolean available=false;
-            for(var t:pins.path(server).path("tools"))if(parts[1].equals(t.path("name").asText()))available=true;
-            if(!available)throw new ApiError(422,"MCP_TOOL_MISSING","候选引用的 MCP 工具已不可用，请核对工具修订。")
+            var tool=QualityToolEvidence.definition(pins.path(server),parts[1]);
+            if(tool==null)throw new ApiError(422,"MCP_TOOL_MISSING","候选引用的 MCP 工具已不可用，请核对工具修订。")
                 .node(node.path("id").asText());
+            if(bindings.path(node.path("id").asText()).has("toolPolicy"))
+                McpToolPolicy.checkSchema(tool.path("inputSchema"));
         }
         draft.profile.set("mcpPinned",pins);draft.profile.set("mcpRevisions",versions);
         return digest(J.arr(draft.graph,draft.profile,draft.config));
@@ -93,7 +126,7 @@ final class QualityCandidates {
         var draft=new QualityChangeSet(c,base);
         var list=draft.apply(changes);
         var proposal=J.obj("baseReleaseId",row.get("baseReleaseId"),"changes",list,"sourceDigest",source(c,base,list));
-        proposal.put("candidateDigest",pinDependencies(q,draft,base));
+        proposal.put("candidateDigest",pinDependencies(q,c,draft,base,row));
         row.set("proposal",proposal);
         var refs=row.putArray("sourceRefs");
         for(var d:list){
@@ -136,7 +169,7 @@ final class QualityCandidates {
         var base=base(c,row,row.path("proposal").path("changes"));
         var draft=new QualityChangeSet(c,base);
         var list=draft.apply(row.path("proposal").path("changes"));
-        String actual=pinDependencies(q,draft,base);
+        String actual=pinDependencies(q,c,draft,base,row);
         if(!actual.equals(row.path("proposal").path("candidateDigest").asText(actual)))throw stale();
         var candidate=entity(row.path("agentId").asText(),"candidateId",row.path("id").asText(),"built");
         candidate.put("sourceKind","repair");

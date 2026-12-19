@@ -396,7 +396,7 @@
   }
   async function runGraph(raw, question, options = {}) {
     const graph = validateGraph(raw);
-    if (graph.nodes.some(n=>n.type==="llm"&&!n.config.agentRole&&n.config.toolCallMode==="strict"))
+    if (graph.nodes.some(n=>n.type==="llm"&&n.config.toolCallMode==="strict"))
       throw Error("严格模式需要后端执行，请在试运行面板切换执行方式。");
     if (graph.nodes.some(n=>n.config.toolPolicy))
       throw Error("工具执行要求需要后端校验，请在试运行面板切换执行方式。");

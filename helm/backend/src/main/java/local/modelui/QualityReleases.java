@@ -24,6 +24,7 @@ final class QualityReleases {
         // 不登记无法恢复模型身份的发布物。普通试运行仍沿用原来的错误提示。
         var config=ProvidersConfig.load(q.db.dir);
         var profile=config.profile(graph);
+        TeamAccess.requireModels("view",profile);
         ObjectNode pins=J.obj(),revs=J.obj();
         for(var node:graph.path("nodes"))for(var value:node.path("config").path("mcpTools")){
             String server=value.asText().split("/",2)[0];
@@ -50,6 +51,12 @@ final class QualityReleases {
         for(JsonNode n:r.path("graph").path("nodes")){
             var cfg=n.path("config");
             String node=n.path("id").asText();
+            // 策略节点在依赖清单公开实际主备模型编号，连接配置仍只由 profileDigest 固定。
+            var model=r.path("profile").path("nodes").path(node);
+            if(model.has("toolCallMode")||model.has("toolPolicy")){
+                add(deps,seen,"model",model.path("id").asText(),0);
+                if(model.has("backup"))add(deps,seen,"model",model.path("backup").path("id").asText(),0);
+            }
             var src=cfg.hasNonNull("origin")?cfg.path("origin"):J.obj("workflowId",r.get("workflowId"),"revision",r.get("workflowRevision"),"nodeId",node);
             sources.set(node,src);
             if(cfg.has("origin"))add(deps,seen,"workflow",src.path("workflowId").asText(),src.path("revision").asLong());

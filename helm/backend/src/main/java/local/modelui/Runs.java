@@ -171,26 +171,21 @@ final class Runs {
 
     private JsonNode prepareProfile(Connection c, ObjectNode graph, Agents.Turn turn,
                                     TemplateCheck.Approval approval) throws SQLException {
-        JsonNode profile = providers.profile(graph, turn == null);
+        JsonNode profile = providers.profile(graph);
         if (approval != null) {
             approval.requireReady(c, providers, graph, profile);
         } else if (graph.has("sourceScene")) {
             // 旧画布直接提交标明模板来源的图也不得绕过缺失依赖检查。
             TemplateCheck.requireDependencies(c, providers, graph, profile);
         }
-        if (turn == null) {
-            for (var node : graph.path("nodes")) {
-                var pinned = profile.path("nodes").path(node.path("id").asText());
-                // 主模型留空时也要校验实际冻结的默认模型。
-                if (!pinned.has("toolPolicy") && !"strict".equals(pinned.path("toolCallMode").asText())) continue;
-                TeamAccess.require("debug", "models", pinned.path("id").asText());
-                if (pinned.has("backup")) {
-                    var backup = ProvidersConfig.backupBinding(node, pinned);
-                    TeamAccess.require("debug", "models", backup.path("id").asText());
-                }
-            }
-            return profile;
+        for (var node : graph.path("nodes")) {
+            var pinned = profile.path("nodes").path(node.path("id").asText());
+            // Agent 和直接执行均须核对实际冻结的默认模型、备用模型及其配置。
+            if (!pinned.has("toolPolicy") && !"strict".equals(pinned.path("toolCallMode").asText())) continue;
+            TeamAccess.requireModel("debug", pinned);
+            if (pinned.has("backup")) ProvidersConfig.backupBinding(node,pinned);
         }
+        if (turn == null) return profile;
 
         ObjectNode conversation = profile.isObject() ? (ObjectNode) profile : J.obj();
         Agents.attachConversation(c, turn, conversation);

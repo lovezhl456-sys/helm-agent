@@ -115,7 +115,16 @@ python3 -B helm/backend/tests/phase1_upgrade.py --mysql --baseline /path/to/lega
 
 单独运行 `python3 -B helm/backend/tests/tool_call_compat.py` 可从独立工作流入口检查旧配置、显式兼容模式和严格模式。测试用本机模型替身和回显 MCP 核对实际收到的请求，覆盖不同协议间切换、首轮阻断、主备都被阻断、取消、配置变化及工具发出后不重发。事件 `model.continued` 的 `guardFallback` 表示切换备用模型，`toolRecheck` 表示兼容模式的候选复核。核对首轮请求、末次回执、两侧资源验证记录，并确保被阻断的参数未进入下一次请求或运行输出。
 
-该入口还会自动执行[工具执行要求回归](../backend/tests/tool_policy_cases.py)。它将模型请求、MCP 实收、模拟出票台账、最终答复和重提同一幂等键后的结果分别断言。测试环境只使用回环服务。按[工作流操作说明](user-guide.md#要求实际调用或按工具回执核对答复)手动验收时，至少检查以下几类相反结果。
+该入口还会自动执行[工具执行要求回归](../backend/tests/tool_policy_cases.py)。它将模型请求、MCP 实收、模拟出票台账、最终答复和重提同一幂等键后的结果分别断言。测试环境只使用回环服务。
+
+| 入口 | 重点检查 |
+|---|---|
+| [Agent 会话](../backend/tests/agent_tool_policy.py)，随 `agent_canvas_routes.py` 运行 | 公共模板意图和答复、子流程新建与升级、备用模型只切一次、兼容复核、派发后不重试、回执错误不进入下一步 |
+| [来源版本](../backend/tests/agent_sources.py) | 模拟旧版遗漏配置的主图。只读和取消不写入，确认补入后来源修订与用户布局不变 |
+| [质量发布与候选](../backend/tests/quality_tool_policy.py)，随 `quality_tool_evidence.py` 运行 | 变更或清除工具策略后，保留未变的主模型，按新策略重跑模型。无权访问任一主备模型时不能读取对应记录或引入新依赖 |
+| [质量回放](../backend/tests/quality_guard_replay.py)，随 `quality_tool_evidence.py` 运行 | 同时检查基线和候选。已拦截的正文和错误回执不能写进新决策。未授权回放的原工具只收到原始业务请求 |
+
+用 `python3 -B helm/backend/tests/quality_acceptance.py --suite tool_evidence` 单独执行上述质量回归。按[工作流操作说明](user-guide.md#要求实际调用或按工具回执核对答复)手动验收时，至少检查以下几类相反结果。
 
 | 场景 | 通过条件 |
 |---|---|

@@ -23,20 +23,16 @@ public final class Providers {
     }
 
     public JsonNode profile(JsonNode graph){
-        return profile(graph,true);
-    }
-
-    JsonNode profile(JsonNode graph, boolean workflow){
         boolean hasLlm=false,hasTools=false,requiresTool=false;
         for(JsonNode n:graph.path("nodes")){
             hasLlm |= n.path("type").asText().equals("llm");
             hasTools |= n.path("config").path("mcpTools").isArray() && !n.path("config").path("mcpTools").isEmpty();
-            requiresTool |= workflow && n.path("config").has("toolPolicy");
+            requiresTool |= n.path("config").has("toolPolicy");
         }
         ObjectNode binding=null;
-        if(hasLlm)try{binding=ProvidersConfig.load(db.dir).profile(graph,workflow);}catch(ApiError unconfigured){
+        if(hasLlm)try{binding=ProvidersConfig.load(db.dir).profile(graph);}catch(ApiError unconfigured){
             // 模型配置损坏时仍固定执行要求和空指纹，防止后续被节点结束语掩盖。
-            if(requiresTool)binding=new ProvidersConfig().profile(graph,true);
+            if(requiresTool)binding=new ProvidersConfig().profile(graph);
         }
         if(hasTools){
             if(binding==null)binding=J.obj();ObjectNode revisions=J.obj();
@@ -50,6 +46,13 @@ public final class Providers {
                            ProvidersConfig.Model binding,List<McpRegistry.Tool> tools,boolean strict,
                            JsonNode toolPolicy, Supplier<Prepared> backup) {
         String id() { return provider + "/" + model; }
+        boolean canSwitch(int round, boolean noToolsSent, ApiError error) {
+            return strict && round == 1 && noToolsSent && backup != null
+                    && error != null && "MODEL_TOOL_BLOCKED".equals(error.code);
+        }
+        boolean canReview(int round) {
+            return round == 1 && !strict && binding.verifyTextTools;
+        }
     }
     public record Outcome(String text,ObjectNode receipt,ApiError error,Prepared actual){}
 

@@ -213,7 +213,7 @@ final class QualityVersions {
                     if(!agent.equals(text(r,"agentId"))||!id.equals(text(r,"releaseId")))throw missing();
                     TeamAccess.require("view","workflows",text(r,"workflowId"));
                     TeamAccess.graph(r.path("graph"));
-                    for(var model:r.path("profile").path("nodes"))TeamAccess.require("view","models",text(model,"id"));
+                    TeamAccess.requireModels("view",r.path("profile"));
                     // 仅用于权限核对的关联图到此即可释放，不随整页长期保留。
                     if(retain.contains(id))releases.put(id,r);
                     ids.remove(id);

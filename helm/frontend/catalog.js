@@ -232,7 +232,6 @@
       policy.mode==="required"?["mode","batchSize"]:["mode"];
     if(Object.keys(policy).some(k=>!keys.includes(k)))throw Error("工具执行要求中含有不适用的字段。");
     if(policy.mode==="auto")return;
-    if(config.agentRole)throw Error("Agent 专属节点不支持工作流工具执行要求。");
     if(!config.mcpTools?.length)throw Error("必须保留至少一个 MCP 工具。要解除绑定，请先将工具执行要求改为自动。");
     if(policy.mode==="required"){
       if(!Object.hasOwn(policy,"batchSize"))return {mode:"required"};

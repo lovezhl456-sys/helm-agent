@@ -51,7 +51,7 @@ final class QualityReplayIsolation {
         return source(sandbox.isEmpty()?"executed":"sandbox",result);
     }
 
-    JsonNode mcp(McpRegistry.Tool tool,JsonNode values,ObjectNode evidence){
+    JsonNode mcp(McpRegistry.Tool tool,JsonNode values,ObjectNode evidence,McpToolPolicy policy){
         var original=tool.server();
         String name=tool.definition().path("name").asText(),id=original.id+"/"+name;
         var config=target(id,original.revision);
@@ -64,7 +64,7 @@ final class QualityReplayIsolation {
             verifyIsolation(sandbox,dest.endpoint.toString());
             boolean found=false;
             for(var t:dest.tools)if(name.equals(t.path("name").asText())){
-                NodeFields.validate(t.path("inputSchema"),values,"$");
+                policy.checkReplayArguments(values,t.path("inputSchema"));
                 found=true;
             }
             if(!found)throw unsafe();

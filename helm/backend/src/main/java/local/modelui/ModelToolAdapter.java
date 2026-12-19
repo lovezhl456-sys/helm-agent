@@ -65,7 +65,7 @@ final class ModelToolAdapter {
         // 工作流只提交整轮结果，不能将尚未终结的增量记为成功。
         var adapter = strict ? ToolCallStream.guarded(protocol, names, ignored -> {})
                              : new ToolCallStream(protocol, names, ignored -> {});
-        // 仅在显式启用工作流策略时接受带类型的 Chat 部件，沿用 Agent、质量执行及旧节点的输入边界。
+        // 仅显式启用严格模式或执行要求的节点接受分段 Chat 内容。
         if (!responses && (strict || toolPolicy)) adapter.allowChatParts();
         boolean sse = media != null && "text/event-stream".equalsIgnoreCase(media.split(";", 2)[0].strip());
         try {

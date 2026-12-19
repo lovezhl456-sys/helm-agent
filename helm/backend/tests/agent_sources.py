@@ -1,7 +1,47 @@
 """来源升级与主图保护，使用独立服务和模型替身。"""
+import json
+
+from runtime_support import model_graph
 from quality_support import Lab,uid
 from agent_workspace import graph
 from agent_preprocessors import check_api
+
+
+def recover_missing_policy(lab, api):
+    # 在临时库中还原旧版本的生成基线。来源没有升版，主画布另有用户的布局编辑。
+    graph = model_graph("qwen", "test")["graph"]
+    strict = {"toolCallMode": "strict", "backupModelId": "deepseek/deepseek-flash"}
+    graph["nodes"][1]["config"].update(strict)
+    source = api("POST", "/workflows", {"graph": graph}, 201, uid())
+    path = "/agents/" + lab.new_agent({"flows": [{"workflowId": source["id"]}]})
+    agent = api("GET", path)
+    assert not agent["sources"][0].get("policyUpdateAvailable")
+    workflow = agent["workflowId"]
+    canvas = "/workflows/" + workflow
+
+    def model(g):
+        return next(n for n in g["nodes"] if n["config"].get("origin", {}).get("nodeId") == "p")
+
+    legacy = api("GET", canvas)["graph"]
+    for field, value in strict.items():
+        assert model(legacy)["config"].pop(field) == value
+    lab.edit("UPDATE agent_graph_bases SET graph_json=? WHERE workflow_id=?", (json.dumps(legacy), workflow))
+    model(legacy)["x"] += 17
+    api("PUT", canvas, {"revision": agent["workflowRevision"], "graph": legacy})
+    old = api("GET", path)
+    assert old["sources"][0]["policyUpdateAvailable"] is True
+    request = {"revision": old["revision"], "config": old["config"],
+               "adoptSources": {source["id"]: source["revision"]}}
+    preview = api("POST", path + "/preview", request)
+    assert preview["changes"]
+    api("PUT", path, request, 409)
+    assert "backupModelId" not in model(api("GET", canvas)["graph"])["config"]
+    updated = api("PUT", path, dict(request, previewKey=preview["previewKey"]))
+    assert not updated["sources"][0].get("policyUpdateAvailable")
+    assert updated["sources"][0]["revision"] == source["revision"]
+    model(legacy)["config"].update(strict)
+    assert api("GET", canvas)["graph"] == legacy
+    print("旧版同修订号经预览补回模型设置，主画布编辑保留")
 
 def run():
     with Lab(seed=False) as lab:
@@ -43,5 +83,6 @@ def run():
         a=apply(request(a,adoptSources={general['id']:2}))
         assert {s['revision'] for s in a['sources']}=={2}
         print('来源冻结、显式升级、预览防冲突与独立前置通过')
+        recover_missing_policy(lab, api)
 if __name__=='__main__':
     run()

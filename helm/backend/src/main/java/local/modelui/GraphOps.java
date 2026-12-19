@@ -143,8 +143,8 @@ public final class GraphOps {
                 String field = path + ".config.toolPolicy";
                 if (!"llm".equals(type)) throw invalid("只有模型节点可设置工具执行要求。", field).node(id);
                 normalizeToolPolicy(node.path("config").path("toolPolicy"), config, field, id);
-                if (config.has("toolPolicy") && (config.has("agentRole") || GeneralWorkflows.isGeneral(graph)))
-                    throw invalid("只有独立业务工作流的模型节点可要求调用工具。", field).node(id);
+                if (config.has("toolPolicy") && GeneralWorkflows.isGeneral(graph))
+                    throw invalid("通用前置工作流不能执行 MCP 工具。", field).node(id);
             }
             ObjectNode item = cleanNodes.addObject();
             item.put("id", id);

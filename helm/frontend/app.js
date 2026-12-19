@@ -808,7 +808,7 @@
           const config=draft.nodes.find(n=>n.id===node.id).config;
           if(refs.length)config.mcpTools=refs;else delete config.mcpTools;
         }));
-        if(!node.config.agentRole)drawToolPolicy(toolsBox,node);
+        drawToolPolicy(toolsBox,node);
       }
       settings.id="model-settings";body.append(settings);drawModelSettings(settings,node);
     }
@@ -974,6 +974,8 @@
   function errorText(e) {return e ? (e.code ? e.code + " · " : "") + e.message : "";}
   function drawToolPolicy(box,node){
     const cfg=node.config,count=cfg.mcpTools?.length||0,policy=cfg.toolPolicy;
+    if(cfg.agentRole==="answer"&&!cfg.origin)
+      box.append(el("p","field-help","生成主图时，答复节点使用 Agent 绑定的工具。若 Agent 指定了主模型，优先使用该模型。请核对备用模型和工具执行要求。"));
     if(!count){
       box.append(el("p","field-help","绑定工具后可要求实际调用，或校验业务回执。"));
       return;
@@ -985,8 +987,8 @@
     mode.options[2].disabled=!eligible;
     const guide={
       auto:"由模型决定是否调用工具。",
-      required:"仅在工作流独立运行时生效。",
-      receipt:"独立运行时，须调用一次工具，答复全文须与回执值一致。"
+      required:"直接答复或只在正文中写出调用都不能通过。",
+      receipt:"须调用一次工具，答复全文须与回执值一致。"
     };
     const hint=eligible?"":"校验业务回执须只绑定一个工具，并选择简短答复。";
     box.append(formField("工具执行要求",mode,guide[mode.value]+hint));
@@ -1073,39 +1075,37 @@
       fast.onchange=()=>changes(c=>{c.fastMode=fast.value==="on";});
       box.append(formField("OpenAI Fast 模式",fast),el("p","field-help","开启后按 OpenAI 的 Fast 费率计费。"));
     }
-    if(!cfg.agentRole){
-      const mode=selectControl([["compat","兼容模式"],["strict","严格模式"]]);
-      mode.id="llm-tool-call-mode";mode.value=cfg.toolCallMode||"compat";
-      mode.onchange=()=>changes(c=>{
-        c.toolCallMode=mode.value;
-        if(mode.value==="compat")delete c.backupModelId;
-      });
-      const strict=mode.value==="strict";
-      box.append(formField("工具调用模式",mode,strict
-        ?"工作流独立运行时，后端阻断正文中的工具调用，跳过候选复核。Agent 运行不受影响。"
-        :"正文中的工具调用作为候选，按模型配置决定是否复核。"));
-      if(strict){
-        const backup=selectControl(available);
-        backup.id="llm-backup-model";
-        const stale=cfg.backupModelId&&!available.some(([id])=>id===cfg.backupModelId);
-        if(stale){
-          const option=new Option(cfg.backupModelId+"（不可用）",cfg.backupModelId);
-          option.disabled=true;
-          backup.append(option);
-        }
-        backup.value=cfg.backupModelId||"";
-        backup.onchange=()=>changes(c=>{
-          if(backup.value)c.backupModelId=backup.value;
-          else delete c.backupModelId;
-        });
-        box.append(formField("备用模型",backup,
-          "仅首轮被阻断且未派发工具时切换一次。备用模型使用默认推理设置，可能额外计费。"));
-        if(stale)box.append(el("p","error-box",cfg.backupModelId===current
-          ?"备用模型与执行模型相同，请重新选择或关闭备用。"
-          :"备用模型不可用，请重新选择或关闭备用。"));
-        else if(modelProfiles.length&&available.length===1)
-          box.append(el("p","field-help","当前没有其他已配置的模型。"));
+    const mode=selectControl([["compat","兼容模式"],["strict","严格模式"]]);
+    mode.id="llm-tool-call-mode";mode.value=cfg.toolCallMode||"compat";
+    mode.onchange=()=>changes(c=>{
+      c.toolCallMode=mode.value;
+      if(mode.value==="compat")delete c.backupModelId;
+    });
+    const strict=mode.value==="strict";
+    box.append(formField("工具调用模式",mode,strict
+      ?"后端阻断正文中的工具调用，跳过候选复核。Agent 也会按已生成主图中的设置执行。"
+      :"正文中的工具调用作为候选，按模型配置决定是否复核。"));
+    if(strict){
+      const backup=selectControl(available);
+      backup.id="llm-backup-model";
+      const stale=cfg.backupModelId&&!available.some(([id])=>id===cfg.backupModelId);
+      if(stale){
+        const option=new Option(cfg.backupModelId+"（不可用）",cfg.backupModelId);
+        option.disabled=true;
+        backup.append(option);
       }
+      backup.value=cfg.backupModelId||"";
+      backup.onchange=()=>changes(c=>{
+        if(backup.value)c.backupModelId=backup.value;
+        else delete c.backupModelId;
+      });
+      box.append(formField("备用模型",backup,
+        "仅首轮被阻断且未派发工具时切换一次。备用模型使用默认推理设置，可能额外计费。"));
+      if(stale)box.append(el("p","error-box",cfg.backupModelId===current
+        ?"备用模型与执行模型相同，请重新选择或关闭备用。"
+        :"备用模型不可用，请重新选择或关闭备用。"));
+      else if(modelProfiles.length&&available.length===1)
+        box.append(el("p","field-help","当前没有其他已配置的模型。"));
     }
     if(!modelProfiles.length)box.append(el("p","field-help",healthNote||"正在读取服务端模型目录。"));
   }

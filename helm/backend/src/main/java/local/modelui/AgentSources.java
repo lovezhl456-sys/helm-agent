@@ -11,6 +11,7 @@ import java.util.*;
 final class AgentSources {
     final JsonNode base;
     private final Set<String> retained=new HashSet<>();
+    private final Map<String,JsonNode> policyUpdates=new HashMap<>();
 
     AgentSources(JsonNode base,JsonNode config){
         this.base=base;
@@ -27,11 +28,42 @@ final class AgentSources {
         if(!selection.isObject())throw ApiError.invalid("请选择要采用的来源修订。");
         for(var item:selection.properties()){
             String id=Checks.uuid(item.getKey());
-            if(!retained.remove(id)||!new AgentSources(base,config).retained.contains(id))
+            if(!retained.contains(id)||!new AgentSources(base,config).retained.contains(id))
                 throw ApiError.invalid("只能更新已绑定且仍保留的来源："+id);
-            if(Checks.positive(item.getValue())!=Workflows.current(c,id).path("revision").asLong())
+            var source=Workflows.current(c,id);
+            if(Checks.positive(item.getValue())!=source.path("revision").asLong())
                 throw Agents.conflict("来源已有更新，请重新预览："+id);
+            var missing=missingPolicies(id,source);
+            if(missing.isEmpty())retained.remove(id);
+            else policyUpdates.putAll(missing);
         }
+    }
+    // 旧版生成图可能只缺这三个字段。仅同一来源、同一修订、同一节点且基线无策略时提供补入。
+    // 用户确认预览后只合并缺失字段，不重新展开嵌套流程，也不影响已发布的快照。
+    private Map<String,JsonNode> missingPolicies(String ref,JsonNode source){
+        var result=new HashMap<String,JsonNode>();
+        var end=exit(ref);
+        if(end==null||end.at("/config/origin/revision").asLong(-1)!=source.path("revision").asLong())return result;
+        var settings=new HashMap<String,JsonNode>();
+        for(var node:Checks.decoded(source,"graph_json").path("nodes")){
+            if(!"llm".equals(node.path("type").asText()))continue;
+            var cfg=node.path("config");
+            if(!cfg.has("toolPolicy")&&!"strict".equals(cfg.path("toolCallMode").asText()))continue;
+            var fields=J.obj();
+            for(String key:List.of("toolCallMode","backupModelId","toolPolicy"))
+                if(cfg.has(key))fields.set(key,cfg.get(key));
+            settings.put(node.path("id").asText(),fields);
+        }
+        for(var node:base.path("nodes")){
+            var cfg=node.path("config");
+            var origin=cfg.path("origin");
+            if(!"llm".equals(node.path("type").asText())||!ref.equals(origin.path("workflowId").asText())
+                    ||source.path("revision").asLong()!=origin.path("revision").asLong(-1)
+                    ||cfg.has("toolCallMode")||cfg.has("backupModelId")||cfg.has("toolPolicy"))continue;
+            var update=settings.get(origin.path("nodeId").asText());
+            if(update!=null)result.put(node.path("id").asText(),update);
+        }
+        return result;
     }
     private JsonNode exit(String ref){
         String id=AgentTemplate.prefix(ref)+"result";
@@ -55,11 +87,13 @@ final class AgentSources {
         ArrayNode result=J.arr();
         for(String ref:new TreeSet<>(retained)){
             var node=exit(ref);
-            var row=Db.one(c,"SELECT name,revision FROM workflows WHERE id=? AND deleted_ms IS NULL",ref);
-            result.add(J.obj("id",ref,"revision",node==null?null:node.path("config").path("origin").get("revision"),
+            var row=Db.one(c,"SELECT name,revision,graph_json FROM workflows WHERE id=? AND deleted_ms IS NULL",ref);
+            var item=J.obj("id",ref,"revision",node==null?null:node.path("config").path("origin").get("revision"),
                     "name",node==null?ref:node.path("name").asText().replaceFirst(" · 返回$",""),
                     "latestRevision",row==null?null:row.get("revision"),"latestName",row==null?null:row.get("name"),
-                    "general",node!=null&&node.path("config").has("systemKey")));
+                    "general",node!=null&&node.path("config").has("systemKey"));
+            if(row!=null&&!missingPolicies(ref,row).isEmpty())item.put("policyUpdateAvailable",true);
+            result.add(item);
         }
         return result;
     }
@@ -79,6 +113,8 @@ final class AgentSources {
             ids.put(id,mapped);
             ObjectNode copy=n.deepCopy();
             copy.put("id",mapped);
+            if(policyUpdates.get(id) instanceof ObjectNode updates)
+                ((ObjectNode)copy.get("config")).setAll(updates.deepCopy());
             nodes.add(copy);
             left=Math.min(left,n.path("x").asDouble());top=Math.min(top,n.path("y").asDouble());
             if("flowInput".equals(n.path("type").asText())&&ref.equals(n.path("config").path("origin").path("workflowId").asText())){

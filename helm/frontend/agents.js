@@ -435,7 +435,11 @@
   }
   const traceCache = new Map();
   function needsTraceDetail(record, node, routed) {
-    if (!node || !["succeeded", "failed"].includes(record.state)) return false;
+    if (!node) return false;
+    const usesPolicy = node.type === "llm" && (node.config.toolPolicy || node.config.toolCallMode === "strict");
+    if (record.state === "cancelled") return Boolean(usesPolicy);
+    if (!["succeeded", "failed"].includes(record.state)) return false;
+    if (usesPolicy) return true;
     if (record.degraded === true) return true;
     // 旧运行没有 degraded 字段，显式 false 时不能再根据文案推断降级。
     if (record.degraded == null && ModelEvidence.isRecoveryNote(record.note)) return true;
@@ -579,14 +583,23 @@
     } else if (node.type === "api") {
       const status = output.apiCall?.status || detail.node.error?.apiCall?.status || "未返回";
       line.append(el("strong", node.name + " · HTTP " + status));
-    } else if (!detail.toolEvents?.length && !detail.node.error && !detail.modelCall) {
+    } else if (!detail.toolEvents?.length && !detail.node.error && !detail.modelCall && !detail.toolPolicy) {
       return null;
     }
 
-    if (detail.modelCall) line.append(ModelEvidence.summary(detail.modelCall.request, detail.modelCall));
+    const fallback = ModelEvidence.guardFallback(detail.toolEvents);
+    const policy = ModelEvidence.toolPolicy(detail);
+    if (node.type === "llm" && !node.config.agentRole && (policy || fallback || node.config.toolCallMode === "strict"))
+      line.append(el("strong", node.name));
+    if (fallback) line.append(fallback);
+    if (policy) line.append(policy);
+    if (detail.modelCall) {
+      const call = ModelEvidence.visibleCall(detail);
+      line.append(ModelEvidence.summary(call.request, call, !!fallback));
+    }
     if (detail.toolEvents?.length) {
       const tools = el("details");
-      tools.append(el("summary", "MCP 调用参数与返回值"), el("pre", ModelEvidence.stringify(detail.toolEvents)));
+      tools.append(el("summary", fallback ? "模型切换与工具记录" : "MCP 调用参数与返回值"), el("pre", ModelEvidence.stringify(detail.toolEvents)));
       line.append(tools);
     }
     if (detail.node.error) line.append(el("div", detail.node.error.message, "ag-error"));

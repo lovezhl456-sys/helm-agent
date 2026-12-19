@@ -13,6 +13,7 @@ async page=>{
   ],edges:[{id:"e",from:"s",to:"t",port:"next"},{id:"k",from:"t",to:"out",port:"next"}]}});
   const errors=[],result=[];
   page.on("pageerror",e=>errors.push(e.message));
+  page.on("console",e=>{if(e.type()==="error")errors.push(e.text());});
   page.on("response",r=>{if(r.url().startsWith(base)&&r.status()>=400)errors.push([r.status(),r.url()]);});
   page.setDefaultTimeout(5000);
   for(const [width,height] of [[1280,800],[1920,1080]])for(const colorScheme of ["light","dark"]){
@@ -44,6 +45,35 @@ async page=>{
     if(fresh.sources[0].revision!==2||fresh.config.opening!=="这里是售后")throw Error("升级未保存");
     const graph=(await api("/workflows/"+agent.workflowId)).graph;
     if(!graph.nodes.some(n=>n.type==="flowOutput"&&n.config.template==="新答复"))throw Error("图未采用");
+    // 在刚刚重开的同版本来源上模拟旧主图提示，检查勾选、预览、取消及刷新，不改真实版本。
+    await page.evaluate(saved=>{
+      saved.sources[0].policyUpdateAvailable=true;
+      AgentSourcePanel.render(saved,()=>{});
+    },fresh);
+    if(await change.isChecked())throw Error("旧图工具设置不能自动选中");
+    const selectPolicy=async preview=>page.evaluate(({saved,preview})=>{
+      const payload={config:saved.config};
+      const source=saved.sources[0];
+      source.policyUpdateAvailable=true;
+      AgentSourcePanel.render(saved,()=>{},true);
+      const changed=AgentSourcePanel.prepare(saved,payload);
+      if(preview)void AgentSourcePanel.confirmPreview(saved,payload,{
+        workflowRevision:saved.workflowRevision,templateRevision:saved.templateRevision,nodes:5,edges:4,changes:[]
+      },true);
+      return {changed,adopt:payload.adoptSources};
+    },{saved:fresh,preview});
+    const prior=await selectPolicy(false);
+    if(prior.changed||prior.adopt)throw Error("未勾选却提交了工具设置");
+    await change.focus();await change.press("Space");
+    const update=await selectPolicy(true);
+    if(!update.changed||update.adopt?.[order.id]!==2)throw Error("补入同修订工具设置未加入预览");
+    await box.getByText(/补入工具调用设置.*v2/).waitFor();
+    if(/v(\d+) → v\1\b/.test(await box.innerText()))throw Error("同修订预览不能伪造版本升级");
+    await box.getByRole("button",{name:"取消"}).click();
+    if(!await change.isChecked())throw Error("取消预览不应清除明确选项");
+    await page.evaluate(saved=>AgentSourcePanel.render(saved,()=>{},true),fresh);
+    if(await change.count())throw Error("刷新后工具设置已应用，仍显示旧选项");
+    if(!await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))throw Error("来源面板溢出");
     result.push([width,colorScheme,fresh.workflowRevision]);
   }
   if(errors.length)throw Error(JSON.stringify(errors));return {result,errors};

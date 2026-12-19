@@ -97,7 +97,7 @@ final class ResourceReferences {
                 if(target.equals(key))return List.of(new Match(id(pinned,"fingerprint"),null));
                 // 草稿读取节点设置。已发布版本只承认当时实际冻结的备用绑定。
                 var backup=pinned.path("backup");
-                String backupId=profile.isEmpty()&&!cfg.has("agentRole")?id(cfg,"backupModelId"):id(backup,"id");
+                String backupId=profile.isEmpty()?id(cfg,"backupModelId"):id(backup,"id");
                 if(target.equals(backupId))return List.of(new Match(id(backup,"fingerprint"),null,true));
             }
         }

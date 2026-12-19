@@ -67,6 +67,21 @@ final class TeamAccess {
     static void require(String action,String kind,String id){
         if(!allowed(action,kind,id))throw denied();
     }
+    static void requireModel(String action, JsonNode binding) {
+        require(action,"models",binding.path("id").asText());
+        if (binding.has("backup")) require(action,"models",binding.path("backup").path("id").asText());
+    }
+    static void requireModels(String action, JsonNode profile) {
+        for (var binding : profile.path("nodes")) requireModel(action,binding);
+    }
+    static boolean canReadModels(Principal reader, JsonNode profile) {
+        for (var binding : profile.path("nodes")) if (!canReadModel(reader,binding)) return false;
+        return true;
+    }
+    static boolean canReadModel(Principal reader, JsonNode binding) {
+        return reader == null || (canRead(reader,binding,"models","id")
+                && canRead(reader,binding.path("backup"),"models","id"));
+    }
     static void checkRevision(Connection c,Principal u)throws SQLException{
         if(u==null)return;
         if(one(c,"SELECT 1 FROM team_members WHERE id=? AND active=1 AND revision=?",u.id(),u.revision())==null)

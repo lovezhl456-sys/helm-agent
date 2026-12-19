@@ -280,28 +280,22 @@ final class ProvidersConfig {
             "modelConfigured",models.entrySet().stream().anyMatch(m->TeamAccess.allowed("view","models",m.getKey())&&!m.getValue().key.isEmpty()),"modelConfigError",null);
     }
 
-    ObjectNode profile(JsonNode graph) {
-        return profile(graph, false);
-    }
-
     private ObjectNode binding(String id) {
         Model model = models.get(id);
         return J.obj("id", id, "fingerprint", model != null && !model.key.isEmpty() ? model.fingerprint() : null);
     }
 
-    ObjectNode profile(JsonNode graph, boolean workflow) {
+    ObjectNode profile(JsonNode graph) {
         ObjectNode nodes=J.obj();
         for (JsonNode n : graph.path("nodes")) if (n.path("type").asText().equals("llm")) {
             JsonNode cfg = n.path("config");
             ObjectNode primary = binding(cfg.path("modelId").asText(defaultId));
-            // 只在工作流提交时固定策略。Agent 会话、质量执行和历史快照沿用原有模型绑定。
-            if (workflow && !cfg.has("agentRole")) {
-                if ("strict".equals(cfg.path("toolCallMode").asText())) {
-                    primary.put("toolCallMode", "strict");
-                    if (cfg.has("backupModelId")) primary.set("backup", binding(cfg.path("backupModelId").asText()));
-                }
-                if (cfg.has("toolPolicy")) primary.set("toolPolicy", cfg.get("toolPolicy").deepCopy());
+            // 所有入口在创建新快照时按节点配置固定策略，执行时不从当前画布回填旧快照。
+            if ("strict".equals(cfg.path("toolCallMode").asText())) {
+                primary.put("toolCallMode", "strict");
+                if (cfg.has("backupModelId")) primary.set("backup", binding(cfg.path("backupModelId").asText()));
             }
+            if (cfg.has("toolPolicy")) primary.set("toolPolicy", cfg.get("toolPolicy").deepCopy());
             nodes.set(n.path("id").asText(), primary);
         }
         return J.obj("nodes",nodes);

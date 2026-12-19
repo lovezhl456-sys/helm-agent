@@ -207,7 +207,7 @@ final class QualityReplay {
 
     private void evaluate(ObjectNode batch,ObjectNode side) {
         var release=q.db.read(c->q.traffic.release(c,required(side,"releaseId")));
-        var ctx=new QualityReplayMatcher(q,batch,side,prior(batch,side),release.path("graph"));
+        var ctx=new QualityReplayMatcher(q,batch,side,prior(batch,side),release);
         ctx.check();
         side.setAll(new QualityReplayExecutor(ctx).execute(release));
         side.put("status","completed");

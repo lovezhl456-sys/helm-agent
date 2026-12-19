@@ -204,6 +204,10 @@ def run():
             print('仅模型、其他工具、同名异服务、正确调用、历史复用、独立模板均通过。已核对版本、参数类型、工具报错、预期拒调和模拟分项。')
     finally:
         fixture.close()
+    from quality_tool_policy import run as policy_versions
+    from quality_guard_replay import run as guarded_replay
+    policy_versions()
+    guarded_replay()
 
 
 if __name__ == '__main__':

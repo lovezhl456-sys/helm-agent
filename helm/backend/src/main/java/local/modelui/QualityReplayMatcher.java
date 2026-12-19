@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
+import java.util.function.Consumer;
 import static local.modelui.QualityRecovery.*;
 
 /** 管理一个回归案例的一侧。中断恢复使用本侧已提交的回执，历史复用只查原始请求。 */
@@ -30,18 +31,28 @@ final class QualityReplayMatcher {
     final ArrayNode decisions = J.arr();
 
     private final Set<String> selectedNodes = new HashSet<>();
+    private final Set<String> changedModelPolicies = new HashSet<>();
     private final Map<CallKey, Integer> occurrences = new HashMap<>();
     private final Map<String, String> instancePaths = new HashMap<>();
     private final ArrayNode savedDecisions;
     private long lastCheckMs;
 
-    QualityReplayMatcher(Quality q, ObjectNode batch, ObjectNode side, JsonNode detail, JsonNode graph) {
+    QualityReplayMatcher(Quality q, ObjectNode batch, ObjectNode side, JsonNode detail, JsonNode release) {
         this.q = q;
         this.batch = batch;
         this.side = side;
         this.history = detail;
-        for (var node : graph.path("nodes")) {
+        // 模型请求体不包含本地工具策略。仅请求体相同，不能证明旧答复通过了本次约束。
+        String original = detail.path("request").path("releaseId").asText("");
+        var current = release.path("profile").path("nodes");
+        var prior = original.isEmpty() || original.equals(side.path("releaseId").asText()) ? current
+                : q.db.read(c -> q.traffic.release(c,original).path("profile").path("nodes"));
+        for (var node : release.path("graph").path("nodes")) {
             String id = node.path("id").asText();
+            var before = prior.path(id);
+            var after = current.path(id);
+            if ((before.has("toolCallMode") || after.has("toolCallMode") || before.has("toolPolicy") || after.has("toolPolicy"))
+                    && !before.equals(after)) changedModelPolicies.add(id);
             String flow = node.path("config").path("origin").path("workflowId").asText("");
             instancePaths.put(id, flow.isBlank() ? id : flow + "/" + id);
         }
@@ -74,6 +85,11 @@ final class QualityReplayMatcher {
     }
 
     JsonNode call(String node, String type, String target, int round, JsonNode input, ObjectNode evidence, Invoke execute) {
+        return call(node, type, target, round, input, evidence, execute, result -> {});
+    }
+
+    JsonNode call(String node, String type, String target, int round, JsonNode input, ObjectNode evidence,
+                  Invoke execute, Consumer<JsonNode> verify) {
         check();
         String inputMd5 = QualityStore.md5(input);
         int index = decisions.size();
@@ -81,7 +97,9 @@ final class QualityReplayMatcher {
         // 恢复的调用也占用一次序号，否则下一次同名调用会错取前一次的历史结果。
         int occurrence = occurrences.merge(key, 1, Integer::sum) - 1;
         if (index < savedDecisions.size()) {
-            return resume(savedDecisions.path(index), key, inputMd5);
+            var saved = resume(savedDecisions.path(index), key, inputMd5);
+            verify.accept(saved);
+            return saved;
         }
 
         boolean selected = selectedNodes.contains(node);
@@ -94,6 +112,8 @@ final class QualityReplayMatcher {
             if (result == null || result.isMissingNode()) {
                 throw ApiError.invalid("调用缺少可以采用的返回。");
             }
+            // 实际请求、复用和恢复使用同一校验。未通过回执检查的模型草稿不写入新决策。
+            verify.accept(result);
             row.set("result", result);
             if ("mcp".equals(type) && !QualityToolEvidence.successful(result)) {
                 throw new ApiError(422, "MCP_TOOL_ERROR", "工具回放返回错误或缺少有效内容。");
@@ -140,7 +160,8 @@ final class QualityReplayMatcher {
             // 即使强制重跑，也保留被替换的历史调用编号以供核对。
             if (selected) return new Match("selected", call);
             if (!reusable(call)) return new Match("missing", call);
-            boolean unchanged = inputMd5.equals(call.path("inputMd5").asText());
+            boolean unchanged = inputMd5.equals(call.path("inputMd5").asText())
+                    && !("llm".equals(key.type()) && changedModelPolicies.contains(key.nodeId()));
             return new Match(unchanged ? "matched" : "changed", call);
         }
         return new Match(selected ? "selected" : "missing", null);

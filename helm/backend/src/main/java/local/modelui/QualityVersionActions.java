@@ -19,8 +19,7 @@ final class QualityVersionActions {
         if(value==null||!agent.equals(text(value,"agentId")))throw missing();
         TeamAccess.require("view","workflows",text(value,"workflowId"));
         TeamAccess.graph(value.path("graph"));
-        for(var model:value.path("profile").path("nodes"))
-            TeamAccess.require("view","models",text(model,"id"));
+        TeamAccess.requireModels("view",value.path("profile"));
         return value;
     }
 

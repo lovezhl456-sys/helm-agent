@@ -46,6 +46,24 @@ final class McpToolPolicy {
         }
     }
 
+    JsonNode callArguments(String raw, JsonNode schema) {
+        return arguments(raw,schema,"工具参数不是完整对象，或不符合所选工具的输入约束。");
+    }
+
+    JsonNode replayArguments(String raw, JsonNode schema) {
+        if (policy.isObject()) return callArguments(raw,schema);
+        // 旧回放把字段校验失败记录在对应的工具决策中，以便复核未派发的原因。
+        var args=J.parse(raw);
+        if (!args.isObject()) throw ApiError.invalid("工具入参应为对象。");
+        return args;
+    }
+
+    // 没有声明执行要求的历史评测沿用原字段校验。启用时按同一工具契约校验沙箱和证据。
+    void checkReplayArguments(JsonNode args, JsonNode schema) {
+        if (policy.isObject()) arguments(J.json(args),schema,"回放参数不符合工具输入约束。");
+        else NodeFields.validate(schema,args,"$");
+    }
+
     void checkReply(ProvidersModel.Reply reply) {
         if (!policy.isObject()) return;
         if (reply.toolMessage() != null) {

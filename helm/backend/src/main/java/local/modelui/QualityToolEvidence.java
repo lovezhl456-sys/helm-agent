@@ -9,6 +9,7 @@ final class QualityToolEvidence {
     private final JsonNode batch,definition;
     private final String node,server,name,target,definitionDigest;
     private final long revision;
+    private final JsonNode toolPolicy;
     private final boolean description,skip,pinned;
     private final ArrayNode modelIds=J.arr(),callIds=J.arr(),examples=J.arr();
     private boolean offered,requested,matched,invoked,succeeded,simulated,covered;
@@ -38,6 +39,7 @@ final class QualityToolEvidence {
     QualityToolEvidence(JsonNode batch,JsonNode change,JsonNode release){
         this.batch=batch;
         node=change.path("nodeId").asText("");
+        toolPolicy=release.path("profile").path("nodes").path(node).path("toolPolicy");
         server=change.path("resourceId").asText("");
         name=change.path("toolName").asText("");
         target=server+"/"+name;
@@ -102,8 +104,9 @@ final class QualityToolEvidence {
                 JsonNode arguments;
                 try{
                     arguments=J.parse(request.path("function").path("arguments").asText());
-                    checkSchema(definition.path("inputSchema"));
-                    NodeFields.validate(definition.path("inputSchema"),arguments,"$");
+                    var schema=definition.path("inputSchema");
+                    if(!toolPolicy.isObject())checkSchema(schema);
+                    new McpToolPolicy(toolPolicy).checkReplayArguments(arguments,schema);
                 }catch(ApiError invalid){continue;}
                 if(request.path("id").asText("").isBlank())continue;
                 matched=true;

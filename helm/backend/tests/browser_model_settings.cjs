@@ -61,8 +61,42 @@ async function checkWorkflowMode(page,llm){
   config.mcpTools=[server+"/sample"];
   config.agentRole="answer";
   await load();
-  assert.equal(await mode.count(),0);
-  assert.equal(await page.locator("#llm-tool-policy").count(),0);
+  const policy=page.locator("#llm-tool-policy"),batch=page.locator("#llm-tool-batch-size");
+  assert.equal(await mode.inputValue(),"strict");
+  assert.equal(await backup.inputValue(),"qwen/sample-long");
+  assert.equal(await policy.inputValue(),"auto");
+  assert.match(await page.locator(".mcp-node-tools").innerText(),/Agent 绑定的工具/);
+  await policy.selectOption("required");
+  await batch.selectOption("2");
+  await page.reload();await llm.click();
+  assert.equal(await batch.inputValue(),"2");
+  assert.deepEqual((await saved()).toolPolicy,{mode:"required",batchSize:2});
+  assert.equal((await saved()).agentRole,"answer");
+  assert.equal((await saved()).backupModelId,"qwen/sample-long");
+  const local=await page.evaluate(async()=>{
+    const graph=JSON.parse(localStorage.getItem("model-ui.workflow.v1"));
+    const cfg=graph.nodes.find(n=>n.id==="model").config;
+    let generalBlocked=false;
+    try{FlowKit.validateGraph({...graph,workflowType:"general",outputKey:"test"});}
+    catch(e){generalBlocked=e.message.includes("通用前置工作流");}
+    delete cfg.toolPolicy;
+    delete cfg.mcpTools;
+    try{await FlowKit.runGraph(graph,"本地回放",{pace:0});}
+    catch(e){return {generalBlocked,error:e.message};}
+  });
+  assert(local.generalBlocked);
+  assert.match(local.error,/严格模式需要后端/);
+  await mode.selectOption("compat");
+  assert.equal(await backup.count(),0);
+  assert.equal(await policy.inputValue(),"required");
+  const oldFormat=config.format;
+  config.agentRole="intent";
+  config.format="structured";
+  await load();
+  assert.equal(await mode.inputValue(),"strict");
+  assert(await policy.locator("option[value=receipt]").isDisabled());
+  assert(!await policy.locator("option[value=required]").isDisabled());
+  config.format=oldFormat;
   delete config.agentRole;
   config.backupModelId="qwen/other";
   await load();

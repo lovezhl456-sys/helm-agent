@@ -2,6 +2,7 @@
 from copy import deepcopy
 import json
 from agent_workspace import Models, graph, prepare_encoder, uid
+from agent_tool_policy import run as check_tool_policy
 from runtime_support import Runtime
 
 
@@ -93,3 +94,4 @@ def main():
 
 if __name__=="__main__":
     main()
+    check_tool_policy()

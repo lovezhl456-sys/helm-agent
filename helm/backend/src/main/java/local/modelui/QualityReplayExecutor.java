@@ -68,6 +68,8 @@ final class QualityReplayExecutor {
                         };
                         action=execution.checked(evaluated);
                     } catch(ApiError error) {
+                        // 与在线执行一致，明确的工具执行要求不能被节点的预设答复覆盖。
+                        if (profile.path("nodes").path(id).has("toolPolicy")) throw error;
                         action=execution.recover(error);
                         if(action==null)throw error;
                         step.set("error",error.data());
