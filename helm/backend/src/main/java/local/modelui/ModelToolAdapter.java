@@ -62,13 +62,14 @@ final class ModelToolAdapter {
     }
 
     static JsonNode read(InputStream input, String media, ObjectNode body, boolean responses,
-                         ObjectNode receipt) throws IOException {
+                         ObjectNode receipt, boolean strict) throws IOException {
         var names = new HashSet<String>();
         for (var def : body.path("tools"))
             names.add((responses ? def : def.path("function")).path("name").asText());
         var protocol = responses ? ToolCallStream.Protocol.RESPONSES : ToolCallStream.Protocol.CHAT;
         // 工作流只提交整轮结果，不能将尚未终结的增量记为成功。
-        var adapter = new ToolCallStream(protocol, names, ignored -> {});
+        var adapter = strict ? ToolCallStream.guarded(protocol, names, ignored -> {})
+                             : new ToolCallStream(protocol, names, ignored -> {});
         boolean sse = media != null && "text/event-stream".equalsIgnoreCase(media.split(";", 2)[0].strip());
         try {
             var result = sse ? adapter.readSse(input) : adapter.readJson(readBody(input));
@@ -79,6 +80,9 @@ final class ModelToolAdapter {
                 throw new Review(result.candidates());
             }
             return value;
+        } catch (ToolCallStream.BlockedText blocked) {
+            throw new ApiError(422, "MODEL_TOOL_BLOCKED", "检测到工具正文，已停止本次模型输出。")
+                    .detail("blockReason", J.tree(blocked.reason().name()));
         } catch (ToolCallStream.Failure failure) {
             ApiError error = switch (failure.code()) {
                 case BAD_ID -> new ApiError(422,"MCP_CALL_INVALID","模型返回空或重复的工具调用编号。");

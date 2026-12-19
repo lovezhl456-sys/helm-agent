@@ -74,7 +74,7 @@ final class McpExecution {
             for(int round=0;round<=4;round++){
                 if(cancelled.getAsBoolean())throw new CancellationException();
                 try(var attempt=QualityTrace.begin("llm",prepared.model(),body,round+1)){
-                var reply=model.call(prepared.binding(),body,GraphOps.field(node,"format"),cancelled);receipt=reply.receipt();
+                var reply=model.call(prepared.binding(),body,GraphOps.field(node,"format"),cancelled,prepared.strict());receipt=reply.receipt();
                 var local=J.obj("text",reply.text(),"message",reply.toolMessage(),"receipt",receipt);
                 if(review!=null){
                     try { review.check(reply); }
@@ -86,16 +86,28 @@ final class McpExecution {
                     review=null;
                 }
                 attempt.finish(local,reply.error());
-                if(round==0 && prepared.binding().verifyTextTools && reply.error() instanceof ModelToolAdapter.Review candidate){
+                // 只对首轮正文阻断切换一次。已派发的工具不可随模型请求一起重放。
+                if (round == 0 && seen.isEmpty() && prepared.backup() != null && reply.error() != null
+                        && "MODEL_TOOL_BLOCKED".equals(reply.error().code)) {
+                    if (cancelled.getAsBoolean()) throw new CancellationException();
+                    var next = prepared.backup().get();
+                    registry.log(run, nodeId, "model.continued", J.obj(
+                            "round", 2, "reason", "guardFallback", "from", prepared.id(), "to", next.id(),
+                            "blockedReason", reply.error().data().path("blockReason")));
+                    prepared = next;
+                    body = next.body().deepCopy();
+                    continue;
+                }
+                if(round==0 && !prepared.strict() && prepared.binding().verifyTextTools && reply.error() instanceof ModelToolAdapter.Review candidate){
                     candidate.prepare(body,prepared.tools());
                     review=candidate;
                     registry.log(run,nodeId,"model.continued",J.obj("round",2,"reason","toolRecheck",
                             "previousCompletionId",receipt.path("completionId"),"previousUsage",receipt.path("usage")));
                     continue;
                 }
-                if(reply.error()!=null)return new Providers.Outcome(null,receipt,reply.error());
+                if(reply.error()!=null)return new Providers.Outcome(null,receipt,reply.error(),prepared);
                 JsonNode message=reply.toolMessage();
-                if(message==null)return new Providers.Outcome(reply.text(),receipt,null);
+                if(message==null)return new Providers.Outcome(reply.text(),receipt,null,prepared);
                 JsonNode requests=message.path("tool_calls");
                 if(round==4 || seen.size()+requests.size()>8)throw new ApiError(422,"MCP_LIMIT","已达到工具调用轮数或数量上限。");
                 // 先验证整批调用，再执行任何一个工具。
@@ -122,7 +134,7 @@ final class McpExecution {
             throw new ApiError(422,"MCP_LIMIT","工具循环已达到上限。");
         } catch(ApiError err){
             if(err.code.equals("STORE_UNAVAILABLE") || err.code.equals("STATE_CONFLICT"))throw err;
-            return new Providers.Outcome(null,receipt,err);
+            return new Providers.Outcome(null,receipt,err,prepared);
         }
     }
 }

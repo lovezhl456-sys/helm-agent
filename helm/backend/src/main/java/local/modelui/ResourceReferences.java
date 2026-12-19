@@ -16,7 +16,9 @@ final class ResourceReferences {
     private final Set<String> seen=new HashSet<>();
     private record Graph(String workflow,long revision,String title,String agent,String agentName,String lane,String release){}
     private record Parent(Graph graph,String slot){}
-    private record Match(String version,String tool){}
+    private record Match(String version,String tool,boolean backup){
+        Match(String version,String tool){this(version,tool,false);}
+    }
     ResourceReferences(String kind,String target,String defaultModel){
         this.kind=kind;this.target=target;this.defaultModel=defaultModel;
     }
@@ -91,8 +93,12 @@ final class ResourceReferences {
                 if(!"llm".equals(id(node,"type")))return List.of();
                 var pinned=profile.path("nodes").path(id(node,"id"));
                 String key=pinned.path("id").asText(cfg.path("modelId").asText(defaultModel));
-                if(key==null){incomplete=true;return List.of();}
+                if(key==null)incomplete=true;
                 if(target.equals(key))return List.of(new Match(id(pinned,"fingerprint"),null));
+                // 草稿读取节点设置。已发布版本只承认当时实际冻结的备用绑定。
+                var backup=pinned.path("backup");
+                String backupId=profile.isEmpty()&&!cfg.has("agentRole")?id(cfg,"backupModelId"):id(backup,"id");
+                if(target.equals(backupId))return List.of(new Match(id(backup,"fingerprint"),null,true));
             }
         }
         return List.of();
@@ -112,6 +118,7 @@ final class ResourceReferences {
             "nodeId",slots.isEmpty()?id(node,"id"):slots.get(0),"nodeName",id(node,"name"),
             "indirect",!slots.isEmpty()||origin.isObject(),"slots",slots,"origin",origin.isObject()?origin:null,
             "version",hit.version,"tool",hit.tool);
+        if(hit.backup)ref.put("modelRole","backup");
         visible.add(ref);
         if(g.release!=null)return;
         for(var parent:parents.getOrDefault(g.workflow,List.of())){

@@ -281,17 +281,51 @@ final class ProvidersConfig {
     }
 
     ObjectNode profile(JsonNode graph) {
+        return profile(graph, false);
+    }
+
+    private ObjectNode binding(String id) {
+        Model model = models.get(id);
+        return J.obj("id", id, "fingerprint", model != null && !model.key.isEmpty() ? model.fingerprint() : null);
+    }
+
+    ObjectNode profile(JsonNode graph, boolean workflow) {
         ObjectNode nodes=J.obj();
         for (JsonNode n : graph.path("nodes")) if (n.path("type").asText().equals("llm")) {
-            String id = n.path("config").path("modelId").asText(defaultId);
-            Model m = models.get(id);
-            nodes.set(n.path("id").asText(), J.obj("id",id,"fingerprint",m!=null && !m.key.isEmpty()?m.fingerprint():null));
+            JsonNode cfg = n.path("config");
+            ObjectNode primary = binding(cfg.path("modelId").asText(defaultId));
+            // 只在工作流提交时固定策略。Agent 会话、质量执行和历史快照沿用原有模型绑定。
+            if (workflow && !cfg.has("agentRole") && "strict".equals(cfg.path("toolCallMode").asText())) {
+                primary.put("toolCallMode", "strict");
+                if (cfg.has("backupModelId")) primary.set("backup", binding(cfg.path("backupModelId").asText()));
+            }
+            nodes.set(n.path("id").asText(), primary);
         }
         return J.obj("nodes",nodes);
     }
 
     Model resolve(JsonNode node, JsonNode profile) {
-        JsonNode binding=profile.path("nodes").path(node.path("id").asText());
+        return resolveBinding(profile.path("nodes").path(node.path("id").asText()));
+    }
+
+    // 提交时只校验同一份快照，实际切换时还须重新核对当前服务商配置。
+    static JsonNode backupBinding(JsonNode node, JsonNode primary) {
+        JsonNode backup = primary.path("backup");
+        String id = backup.path("id").asText();
+        if (id.isBlank() || !id.equals(node.path("config").path("backupModelId").textValue()))
+            throw new ApiError(422, "MODEL_CONFIG_CHANGED", "备用模型绑定已失效，请重新提交工作流。");
+        if (id.equals(primary.path("id").asText()))
+            throw ApiError.invalid("备用模型与本次使用的主模型相同。");
+        if (!backup.hasNonNull("fingerprint"))
+            throw new ApiError(422, "MODEL_NOT_CONFIGURED", "备用模型未配置，请重新选择。");
+        return backup;
+    }
+
+    Model resolveBackup(JsonNode node, JsonNode profile) {
+        return resolveBinding(backupBinding(node, profile.path("nodes").path(node.path("id").asText())));
+    }
+
+    private Model resolveBinding(JsonNode binding) {
         String fp=binding.path("fingerprint").textValue();
         if (fp==null) throw new ApiError(422,"MODEL_NOT_CONFIGURED","本次运行选择的模型尚未配置。请在服务端配置后新建运行。");
         Model m=models.get(binding.path("id").asText());

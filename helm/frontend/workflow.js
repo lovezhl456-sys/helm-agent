@@ -394,6 +394,8 @@
   }
   async function runGraph(raw, question, options = {}) {
     const graph = validateGraph(raw);
+    if (graph.nodes.some(n=>n.type==="llm"&&!n.config.agentRole&&n.config.toolCallMode==="strict"))
+      throw Error("严格模式需要后端执行，请在试运行面板切换执行方式。");
     if(graph.edges.some(e=>e.route))EdgeRoutes.validate(graph.edges);
     if (!String(question ?? "").trim()) throw new Error("请输入测试问题。");
     if (!graph.nodes.some(n => n.type === "end")) throw new Error("请先添加并连接一个结束节点。");

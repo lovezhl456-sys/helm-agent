@@ -5,6 +5,79 @@ const {randomUUID}=require("node:crypto");
 const {chromium}=require("playwright");
 const scope=require("./browser_fixture_scope.cjs");
 
+// 浏览器本地草稿只写 localStorage，无需模型调用。重开时走画布导入的同一份校验逻辑。
+async function checkWorkflowMode(page,llm){
+  const mode=page.locator("#llm-tool-call-mode"),backup=page.locator("#llm-backup-model");
+  const saved=()=>page.evaluate(()=>JSON.parse(localStorage.getItem("model-ui.workflow.v1")).nodes.find(n=>n.id==="model").config);
+  assert.equal(await mode.inputValue(),"compat");
+  assert(!Object.hasOwn(await saved(),"toolCallMode"));
+  assert.equal(await backup.count(),0);
+  await mode.focus();
+  await mode.selectOption("strict");
+  assert(await mode.evaluate(el=>document.activeElement===el));
+  assert.equal(await backup.inputValue(),"");
+  assert.equal(await backup.locator('option[value="qwen/sample-chat"]').count(),0);
+  await backup.selectOption("qwen/sample-long");
+  await page.reload();await llm.click();
+  assert.equal(await mode.inputValue(),"strict");
+  assert.equal(await backup.inputValue(),"qwen/sample-long");
+  assert.equal((await saved()).backupModelId,"qwen/sample-long");
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&
+    document.querySelector("#panel-body").scrollWidth<=document.querySelector("#panel-body").clientWidth+1));
+  const checks=await page.evaluate(async()=>{
+    const graph=JSON.parse(localStorage.getItem("model-ui.workflow.v1"));
+    const invalid=patch=>{
+      const copy=structuredClone(graph);
+      Object.assign(copy.nodes.find(n=>n.id==="model").config,patch);
+      try{FlowKit.validateGraph(copy);return false;}catch{return true;}
+    };
+    let localError="";
+    try{await FlowKit.runGraph(graph,"本地回放",{pace:0});}catch(e){localError=e.message;}
+    const event={kind:"model.continued",data:{reason:"guardFallback",from:"qwen/sample-chat",to:"qwen/sample-long",blockedReason:"TOOL_JSON"}};
+    return {invalid:[invalid({toolCallMode:"fallback"}),invalid({toolCallMode:"compat"}),
+      invalid({backupModelId:"no-slash"}),invalid({modelId:"qwen/sample-long"})],
+      localError,label:ModelEvidence.guardFallback([event])?.textContent,
+      regular:ModelEvidence.guardFallback([{kind:"model.continued",data:{reason:"toolRecheck"}}]),
+      consent:TemplateChecks.risk({nodes:[{type:"llm",model:event.data.from,backupModel:event.data.to}],external:true})};
+  });
+  assert(checks.invalid.every(Boolean));
+  assert.match(checks.localError,/严格模式需要后端/);
+  assert.match(checks.label,/qwen\/sample-chat → qwen\/sample-long.*工具 JSON/);
+  assert.equal(checks.regular,null);
+  assert.match(checks.consent,/备用模型 qwen\/sample-long/);
+  // 导入缺少备用模型的旧环境草稿，显式标明失效状态，保留引用直到用户决定。
+  const graph=await page.evaluate(()=>JSON.parse(localStorage.getItem("model-ui.workflow.v1")));
+  const config=graph.nodes.find(n=>n.id==="model").config;
+  const load=async()=>{
+    await page.locator("#import-file").setInputFiles({name:"workflow.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(graph))});
+    await page.locator("#llm-model").waitFor({state:"hidden"});
+    await llm.click();
+  };
+  config.agentRole="answer";
+  await load();
+  assert.equal(await mode.count(),0);
+  delete config.agentRole;
+  config.mcpTools=[randomUUID()+"/sample"];
+  config.backupModelId="qwen/other";
+  await load();
+  assert.equal(await mode.inputValue(),"strict");
+  assert.equal(await backup.inputValue(),"qwen/other");
+  assert(await backup.locator('option[value="qwen/other"]').isDisabled());
+  assert.equal((await saved()).backupModelId,"qwen/other");
+  await backup.selectOption("");
+  assert(!Object.hasOwn(await saved(),"backupModelId"));
+  assert.deepEqual((await saved()).mcpTools,config.mcpTools);
+  await backup.selectOption("qwen/sample-long");
+  await page.locator("#llm-model").selectOption("qwen/sample-long");
+  assert.equal(await backup.inputValue(),"");
+  assert(!Object.hasOwn(await saved(),"backupModelId"));
+  assert.equal(await backup.locator('option[value="qwen/sample-long"]').count(),0);
+  await backup.selectOption("qwen/sample-chat");
+  await mode.selectOption("compat");
+  assert.equal(await backup.count(),0);
+  assert(!Object.hasOwn(await saved(),"backupModelId"));
+}
+
 async function exercise(browser,meta,viewport,colorScheme){
   const ctx=await scope.context(browser,meta,{viewport,colorScheme});
   try{
@@ -73,7 +146,7 @@ async function exercise(browser,meta,viewport,colorScheme){
     const llm=$('#stage .wf-node[data-id="model"]');
     await llm.click();
     assert.match(await $("#llm-model option").first().textContent(),/qwen\/sample-chat/);
-    await $("#llm-model").selectOption("qwen/sample-long");
+    await checkWorkflowMode(page,llm);
     await page.reload();await llm.click();
     assert.equal(await $("#llm-model").inputValue(),"qwen/sample-long");
     await $("#close-panel").click();await $("#open-generate").click();
@@ -115,7 +188,7 @@ async function exercise(browser,meta,viewport,colorScheme){
     await $("#model-info button").click();await focus("#model-search");
     assert.deepEqual(seen,Array(3).fill(["PUT","/api/model-ui/v1/model-settings"]));
     assert.deepEqual(issues,[]);
-    console.log(viewport.width,colorScheme,"模型列表、密钥、默认模型、画布选择、SSE 与工具复核读回通过");
+    console.log(viewport.width,colorScheme,"模型列表、密钥、默认模型、工作流工具调用模式及备用模型、SSE 与工具复核读回通过");
   }finally{await ctx.close();}
 }
 

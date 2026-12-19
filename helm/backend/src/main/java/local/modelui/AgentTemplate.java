@@ -65,6 +65,11 @@ final class AgentTemplate {
         expandBindings(c, graph, roles.get("flow"), config.path("flows"), ancestry, frozen);
         expandExplicit(c, graph, ancestry, frozen);
         GeneralWorkflows.prepend(c, graph, config, ancestry, frozen);
+        // 独立工作流的切模策略不随子图进入 Agent。仅清理展开副本，保留来源工作流的设置。
+        for (var node : graph.path("nodes")) {
+            if ("llm".equals(node.path("type").asText()))
+                ((ObjectNode) node.path("config")).remove(List.of("toolCallMode", "backupModelId"));
+        }
         return GraphOps.parse(graph);
     }
 

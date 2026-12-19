@@ -726,12 +726,15 @@
       }
       if(d?.input!=null)target.append(dataBlock("节点输入",d.input));
       if(d?.output!=null)target.append(dataBlock("节点输出",d.output,true));
-      if(d?.toolEvents?.length)target.append(dataBlock("MCP 工具调用记录",d.toolEvents,true));
+      const fallback=ModelEvidence.guardFallback(d?.toolEvents);
+      if(fallback)target.append(fallback);
+      if(d?.toolEvents?.length)target.append(dataBlock(fallback?"模型切换与工具记录":"MCP 工具调用记录",d.toolEvents,true));
       if(d?.routing)target.append(dataBlock("连线路由决策",d.routing,true));
       if(d?.origin)target.append(dataBlock("业务流程来源",d.origin));
       if(d?.modelCall){
         const {request,...receipt}=d.modelCall;
-        target.append(ModelEvidence.summary(request,receipt),dataBlock("实际模型请求",request),dataBlock("模型调用记录",receipt,true));
+        target.append(ModelEvidence.summary(request,receipt,!!fallback),dataBlock(fallback?"首轮模型请求":"实际模型请求",request),
+          dataBlock(fallback?"模型调用记录（含末次回执）":"模型调用记录",receipt,true));
       }
     }
     if (!session?.remote && r.degraded) {
@@ -969,17 +972,32 @@
     box.replaceChildren();
     const cfg=node.config, current=cfg.modelId || defaultModel;
     const profile=modelProfiles.find(m=>m.id===current);
-    const changes=action=>mutate(draft=>action(draft.nodes.find(n=>n.id===node.id).config));
+    // 配置变更会重绘整个面板，恢复当前控件的位置与键盘焦点。
+    const changes=action=>{
+      const active=box.contains(document.activeElement)?document.activeElement.id:null;
+      const scroll=body.scrollTop;
+      if(!mutate(draft=>action(draft.nodes.find(n=>n.id===node.id).config)))return;
+      body.scrollTop=scroll;
+      if(active)document.getElementById(active)?.focus();
+    };
     const options=[["","服务端默认"+(defaultModel?" · "+defaultModel:"")]];
+    const available=[["","不启用"]];
     for(const m of modelProfiles){
       const name=({openai:"OpenAI",deepseek:"DeepSeek",qwen:"Qwen"})[m.provider]||m.provider;
-      options.push([m.id,name+" · "+m.model+(m.configured?"":"（待配置密钥）")]);
+      const label=name+" · "+m.model;
+      options.push([m.id,label+(m.configured?"":"（待配置密钥）")]);
+      if(m.configured&&m.id!==current)available.push([m.id,label]);
     }
     if(cfg.modelId&&!profile)options.push([cfg.modelId,cfg.modelId+"（当前目录未提供）"]);
     const model=selectControl(options);model.id="llm-model";model.value=cfg.modelId||"";
     model.onchange=()=>changes(c=>{
       if(model.value)c.modelId=model.value;else delete c.modelId;
-      const next=modelProfiles.find(m=>m.id===(model.value||defaultModel));
+      const nextId=model.value||defaultModel;
+      if(c.backupModelId&&c.backupModelId===nextId){
+        delete c.backupModelId;
+        notify("所选执行模型与备用模型相同，已关闭备用。");
+      }
+      const next=modelProfiles.find(m=>m.id===nextId);
       if(!next?.reasoningEfforts.includes(c.reasoningEffort))delete c.reasoningEffort;
       if(!next?.fastSupported)delete c.fastMode;
     });
@@ -996,6 +1014,40 @@
       const fast=selectControl([["off","关闭 · 标准处理"],["on","开启 · 优先处理"]]);fast.id="llm-fast";fast.value=cfg.fastMode?"on":"off";
       fast.onchange=()=>changes(c=>{c.fastMode=fast.value==="on";});
       box.append(formField("OpenAI Fast 模式",fast),el("p","field-help","开启后按 OpenAI 的 Fast 费率计费。"));
+    }
+    if(!cfg.agentRole){
+      const mode=selectControl([["compat","兼容模式"],["strict","严格模式"]]);
+      mode.id="llm-tool-call-mode";mode.value=cfg.toolCallMode||"compat";
+      mode.onchange=()=>changes(c=>{
+        c.toolCallMode=mode.value;
+        if(mode.value==="compat")delete c.backupModelId;
+      });
+      const strict=mode.value==="strict";
+      box.append(formField("工具调用模式",mode,strict
+        ?"工作流独立运行时，后端阻断正文中的工具调用，跳过候选复核。Agent 运行不受影响。"
+        :"正文中的工具调用作为候选，按模型配置决定是否复核。"));
+      if(strict){
+        const backup=selectControl(available);
+        backup.id="llm-backup-model";
+        const stale=cfg.backupModelId&&!available.some(([id])=>id===cfg.backupModelId);
+        if(stale){
+          const option=new Option(cfg.backupModelId+"（不可用）",cfg.backupModelId);
+          option.disabled=true;
+          backup.append(option);
+        }
+        backup.value=cfg.backupModelId||"";
+        backup.onchange=()=>changes(c=>{
+          if(backup.value)c.backupModelId=backup.value;
+          else delete c.backupModelId;
+        });
+        box.append(formField("备用模型",backup,
+          "仅首轮被阻断且未派发工具时切换一次。备用模型使用默认推理设置，可能额外计费。"));
+        if(stale)box.append(el("p","error-box",cfg.backupModelId===current
+          ?"备用模型与执行模型相同，请重新选择或关闭备用。"
+          :"备用模型不可用，请重新选择或关闭备用。"));
+        else if(modelProfiles.length&&available.length===1)
+          box.append(el("p","field-help","当前没有其他已配置的模型。"));
+      }
     }
     if(!modelProfiles.length)box.append(el("p","field-help",healthNote||"正在读取服务端模型目录。"));
   }

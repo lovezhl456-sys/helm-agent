@@ -105,7 +105,7 @@ final class TeamAccess {
             if(!canRead(reader,c,"knowledge","libraryId")||!canRead(reader,c,"functions","functionId")
                     ||!canRead(reader,c,"apis","apiId")||!canRead(reader,c,"workflows","workflowId")
                     ||!canRead(reader,c.path("origin"),"workflows","workflowId")
-                    ||!canRead(reader,c,"models","modelId"))return false;
+                    ||!canRead(reader,c,"models","modelId")||!canRead(reader,c,"models","backupModelId"))return false;
             for(JsonNode key:c.path("libraries"))if(!reader.can("view","knowledge",key.asText()))return false;
             for(JsonNode tool:c.path("mcpTools"))if(!reader.can("view","mcp",tool.asText().split("/",2)[0]))return false;
         }

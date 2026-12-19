@@ -6,6 +6,8 @@
     const modelNodes=report.nodes.filter(n=>n.type==="llm"),apis=report.nodes.filter(n=>n.type==="api");
     const parts=[];
     if(modelNodes.length)parts.push(modelNodes.length+" 个模型节点（"+[...new Set(modelNodes.map(n=>n.model||"默认模型"))].join("、")+"），可能产生费用");
+    const backups=[...new Set(modelNodes.map(n=>n.backupModel).filter(Boolean))];
+    if(backups.length)parts.push("严格模式阻断后，工作流可能将原始请求发送给备用模型 "+backups.join("、"));
     if(modelNodes.some(n=>n.tools))parts.push("可能调用 MCP 工具");
     if(apis.length)parts.push("真实接口 "+apis.map(n=>n.method||"未配置").join("、"));
     if(report.write)parts.push("工具或接口可能写入外部系统");

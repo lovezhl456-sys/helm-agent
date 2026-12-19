@@ -43,9 +43,11 @@ final class EngineModel {
         ObjectNode receipt;
         String text;
         ApiError failure;
+        Providers.Prepared actual = request;
         lease.beginExternal();
         try {
             Providers.Outcome outcome = providers.invoke(request, run, node, lease::cancelled);
+            actual = outcome.actual();
             receipt = outcome.receipt();
             text = outcome.text();
             failure = outcome.error();
@@ -64,7 +66,7 @@ final class EngineModel {
             lease.endExternal();
         }
         barrier("reply", lease);
-        return record(run, execution, attempt, request, receipt, text, failure, lease);
+        return record(run, execution, attempt, request, actual, receipt, text, failure, lease);
     }
 
     static JsonNode structured(JsonNode schema, String text) {
@@ -80,7 +82,7 @@ final class EngineModel {
     }
 
     private Engine.Result record(String run, NodeExecution execution, String attempt,
-                                 Providers.Prepared request, ObjectNode receipt,
+                                 Providers.Prepared request, Providers.Prepared actual, ObjectNode receipt,
                                  String text, ApiError upstreamError, Engine.Lease lease) {
         lease.check();
         ObjectNode context = execution.input(), node = execution.node();
@@ -88,7 +90,7 @@ final class EngineModel {
         ApiError error = upstreamError;
         NodeFallback.Action outcome = null;
         if (error == null) {
-            output.set("modelRequest", request.rendered());
+            output.set("modelRequest", actual.rendered());
             output.put("text", text);
             try {
                 if ("structured".equals(GraphOps.field(node,"format")))
@@ -123,8 +125,12 @@ final class EngineModel {
                     receipt.hasNonNull("httpStatus") ? receipt.get("httpStatus").asInt() : null,
                     Db.now(), attempt, run);
             if (changed != 1) throw EngineTransitions.conflict("模型回执已过期。");
-            ResourceEvidence.record(c,"models",request.provider()+"/"+request.model(),request.binding().fingerprint(),
-                "工作流模型调用",failure==null,ResourceEvidence.modelSummary(node,request,receipt,failure));
+            if (actual != request) {
+                ResourceEvidence.record(c, "models", request.id(), request.binding().fingerprint(),
+                        "工作流模型调用", false, "MODEL_TOOL_BLOCKED");
+            }
+            ResourceEvidence.record(c,"models",actual.id(),actual.binding().fingerprint(),
+                "工作流模型调用",failure==null,ResourceEvidence.modelSummary(node,actual,receipt,failure));
             if (action == null) {
                 EngineTransitions.fail(c, run, key, failure);
                 return null;

@@ -61,6 +61,7 @@
   function reference(data,ref,operation){
     const row=el("div","ri-ref"),title=el("div","ri-ref-title"),meta=el("div","ri-ref-info"),actions=el("div","ri-ref-links");
     title.append(el("strong","",ref.agentName||ref.workflowName),el("span","ri-tag",stages[ref.lane]));
+    if(ref.modelRole==="backup")title.append(el("span","ri-tag","备用模型"));
     meta.append(el("span","",ref.workflowName+" · r"+ref.workflowRevision+" / "+ref.nodeName+" · "+ref.nodeId),
       el("small","",(ref.indirect?"间接引用":"直接引用")+(ref.origin?" · 来源 r"+ref.origin.revision+" / "+ref.origin.nodeId:"")+
         (ref.version&&data.kind!=="models"?" · "+(data.kind==="functions"?"v":"r")+ref.version:"")+(ref.tool?" · "+ref.tool:"")),

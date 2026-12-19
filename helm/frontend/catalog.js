@@ -253,9 +253,19 @@
         if(!Array.isArray(refs)||refs.length>16||new Set(refs).size!==refs.length||refs.some(r=>typeof r!=="string"||!pattern.test(r)))throw Error("MCP 工具引用无效。");
         fields.mcpTools=refs.slice();
       }
-      if(Object.hasOwn(config,"modelId")){
-        if(typeof config.modelId!=="string"||!/^(openai|deepseek|qwen|legacy)\/[A-Za-z0-9._:-]{1,128}$/.test(config.modelId))throw Error("模型编号无效。");
-        fields.modelId=config.modelId;
+      for(const key of ["modelId","backupModelId"]){
+        if(!Object.hasOwn(config,key))continue;
+        if(typeof config[key]!=="string"||!/^(openai|deepseek|qwen|legacy)\/[A-Za-z0-9._:-]{1,128}$/.test(config[key]))
+          throw Error(key==="modelId"?"模型编号无效。":"备用模型编号无效。");
+        fields[key]=config[key];
+      }
+      if(Object.hasOwn(config,"toolCallMode")){
+        if(!["compat","strict"].includes(config.toolCallMode))throw Error("工具调用模式无效。");
+        fields.toolCallMode=config.toolCallMode;
+      }
+      if(fields.backupModelId){
+        if(fields.toolCallMode!=="strict")throw Error("仅严格模式可设置备用模型。");
+        if(fields.backupModelId===fields.modelId)throw Error("备用模型须与执行模型不同。");
       }
       if(Object.hasOwn(config,"reasoningEffort")){
         if(!["none","low","medium","high","xhigh","max"].includes(config.reasoningEffort))throw Error("推理强度无效。");

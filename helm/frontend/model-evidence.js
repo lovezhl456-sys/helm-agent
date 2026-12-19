@@ -55,17 +55,35 @@
     return section;
   }
   const isRecoveryNote=note=>typeof note==="string"&&note.startsWith("异常降级");
-  function summary(request,receipt={}){
+  const guardReasons={
+    TOOL_MARKUP:"发现工具标记", TOOL_JSON:"发现工具 JSON",
+    NAMED_CALL:"发现函数调用", PARTIAL_MARKUP:"检测到未完整的工具标记"
+  };
+  function guardLabel(event){
+    if(event?.kind!=="model.continued"||event.data?.reason!=="guardFallback")return "";
+    const {from,to,blockedReason}=event.data;
+    const reason=Object.hasOwn(guardReasons,blockedReason)?guardReasons[blockedReason]:blockedReason;
+    return [from+" → "+to,reason].filter(Boolean).join(" · ");
+  }
+  function guardFallback(events){
+    const event=events?.find(guardLabel);
+    if(!event)return null;
+    const section=node("section",null,"model-recovery");
+    section.setAttribute("aria-label","备用模型切换");
+    section.append(node("strong","严格模式已阻断正文，尝试切换备用模型"),node("span",guardLabel(event)));
+    return section;
+  }
+  function summary(request,receipt={},switched=false){
     const section=node("section",null,"model-evidence");
     const req=request||{},effort=req.reasoning?.effort??req.reasoning_effort;
     const tier=req.service_tier??req.serviceTier,actual=receipt?.serviceTier??receipt?.service_tier;
     const tags=node("div",null,"model-evidence-tags");
     const model=req.model||receipt?.requestedModel;
-    if(model)tags.append(node("strong",model));
+    if(model)tags.append(node("strong",switched?"首轮请求 · "+model:model));
     if(effort)tags.append(node("span","推理强度 "+(levels[effort]?levels[effort]+" · ":"")+effort));
     if(tier)tags.append(node("span",tier==="priority"?"请求 Fast · priority":"请求服务层级 · "+tier));
-    if(actual)tags.append(node("span","回执服务层级 · "+actual));
-    else if(tier)tags.append(node("span","服务端未返回层级，实际生效情况未知"));
+    if(actual)tags.append(node("span",(switched?"末次回执服务层级 · ":"回执服务层级 · ")+actual));
+    else if(tier&&!switched)tags.append(node("span","服务端未返回层级，实际生效情况未知"));
     if(tags.childElementCount)section.append(tags);
     const names=Array.isArray(req.tools)?req.tools.map(t=>t?.name||t?.function?.name||t?.type).filter(Boolean):[];
     if(names.length)section.append(node("div","可用工具 · "+names.join("、"),"model-evidence-tools"));
@@ -95,5 +113,5 @@
     section.hidden=!section.childElementCount;
     return section;
   }
-  window.ModelEvidence={summary,stringify,recovery,isRecoveryNote};
+  window.ModelEvidence={summary,stringify,recovery,isRecoveryNote,guardLabel,guardFallback};
 })();

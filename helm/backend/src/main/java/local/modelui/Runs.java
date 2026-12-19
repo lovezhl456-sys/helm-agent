@@ -171,14 +171,25 @@ final class Runs {
 
     private JsonNode prepareProfile(Connection c, ObjectNode graph, Agents.Turn turn,
                                     TemplateCheck.Approval approval) throws SQLException {
-        JsonNode profile = providers.profile(graph);
+        JsonNode profile = providers.profile(graph, turn == null);
         if (approval != null) {
             approval.requireReady(c, providers, graph, profile);
         } else if (graph.has("sourceScene")) {
             // 旧画布直接提交标明模板来源的图也不得绕过缺失依赖检查。
             TemplateCheck.requireDependencies(c, providers, graph, profile);
         }
-        if (turn == null) return profile;
+        if (turn == null) {
+            for (var node : graph.path("nodes")) {
+                var pinned = profile.path("nodes").path(node.path("id").asText());
+                if (!"strict".equals(pinned.path("toolCallMode").asText())) continue;
+                TeamAccess.require("debug", "models", pinned.path("id").asText());
+                if (pinned.has("backup")) {
+                    var backup = ProvidersConfig.backupBinding(node, pinned);
+                    TeamAccess.require("debug", "models", backup.path("id").asText());
+                }
+            }
+            return profile;
+        }
 
         ObjectNode conversation = profile.isObject() ? (ObjectNode) profile : J.obj();
         Agents.attachConversation(c, turn, conversation);
@@ -311,7 +322,8 @@ final class Runs {
             if (decision != null) result.set("routing", decoded(decision, "payload_json"));
             var config = definition.path("config");
             if (config.has("origin")) result.set("origin", config.get("origin"));
-            if (config.has("mcpTools")) result.set("toolEvents", toolEvents(c, run, node));
+            if (config.has("mcpTools") || config.has("backupModelId"))
+                result.set("toolEvents", toolEvents(c, run, node));
             if ("human".equals(id(definition, "type"))) {
                 var decisionRow = one(c, "SELECT * FROM approvals WHERE run_id=? AND node_id=?", run, node);
                 if (decisionRow != null) result.set("approval", approval(decisionRow));

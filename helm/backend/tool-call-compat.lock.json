@@ -1,14 +1,16 @@
 {
-  "artifact": "dev.toolcall:tool-call-compat:0.1.0",
+  "artifact": "dev.toolcall:tool-call-compat:0.2.1",
   "files": {
-    "ArgumentChecks.java": "2be3dc4f0b1c3678faca819d87516dc6164384c65ba844c50c5747866171b7f2",
-    "Capture.java": "678dbd7173946fff62abc74290cf25543180f7a60ec6096a2202c37b0f346576",
-    "ChatFrames.java": "03e2c335709896862fcf3bb7d137f8dfeaf12c8bb7b1ea2c2dabbe864f587284",
-    "ContentFilter.java": "029a858b64ed4013e21dda76090cb3955413afaa1d7d63cf712eb19cb55b657d",
-    "Json.java": "e433a458e2193b8167f26f853edbc9b29792cb4c78c2ae900898d34f73ec676e",
-    "ResponseFrames.java": "6af098c699b48f0231f0b43487ed8af38ced2512491885e32b78eff6c8a1df62",
-    "Sse.java": "c921400cf048a7e22b11d6bb304bd84758de25081f1d6fb9f3757e934fe74d9d",
-    "ToolCallStream.java": "2fd5b26c917379c161d7e6f21bb96ccfda46ff73d41f88854c73d3174adfb5dd",
-    "XmlCapture.java": "abf6adfb56645600aba9b78947d0bad9b7ee972ee9197e4eb74c9bce6c16bdf9"
+    "ArgumentChecks.java": "2f7dee096c7741c61b5334c60e6ec254d1f68df1bdc278d4aa525c33959ed2d9",
+    "Capture.java": "646420bdadfedc441f5f7ec3e5d2a47527a282d730dc2d155573bd6f7501b6aa",
+    "ChatFrames.java": "dd67e3c542ec7ccb8774a41277c5237c81b68fd75d7b43fdea085d3d8fe69d56",
+    "ContentFilter.java": "c6491880db3b9152d6d6ee1cf5dfcc4f4669ce809ba931432abf662d6c0165f5",
+    "GuardedJson.java": "b9f19fe8b6e83f723d252418da231b8c88442305feb8cdbad502c9be9de0c913",
+    "Json.java": "08330d7291939465a2835a431526ea48cbf615653b5d3a00a9e52be1f9a05e1d",
+    "ResponseFrames.java": "b433fe6c4d13ec56a4d7074c9b4fff5744cdf09c9f222aeb82a8f62921235a7b",
+    "ResponseItem.java": "5391bceadcefe0ff60d43a9fb023e326d6ade150e1e38eccca76b4a18833c1cb",
+    "Sse.java": "0bf96f71efbf46ac3bcb3f2bbfff735dbda8c01f02c9a67d3cb5d3e30b203979",
+    "ToolCallStream.java": "06b7d4b52308202b132691e00ed105d708f3614d4608097870a2770a21948444",
+    "XmlCapture.java": "5dd5075dff80e5a776b147e723dfe58ba559773101fbd7a13bafd652144be1e0"
   }
 }

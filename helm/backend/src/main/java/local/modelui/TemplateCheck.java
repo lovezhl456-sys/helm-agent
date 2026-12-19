@@ -104,8 +104,14 @@ final class TemplateCheck {
                             // 发现工具不代表工具无副作用，未知工具按可能写入处理。
                             write=true;
                         }
-                        var resolved=ProvidersConfig.load(p.db.dir).resolve(n,profile);
-                        ProvidersModel.checkOptions(cfg,resolved);
+                        var config=ProvidersConfig.load(p.db.dir);
+                        ProvidersModel.checkOptions(cfg,config.resolve(n,profile));
+                        if(model.has("backup")){
+                            String backup=model.path("backup").path("id").asText();
+                            TeamAccess.require("view","models",backup);
+                            item.put("backupModel",backup);
+                            config.resolveBackup(n,profile);
+                        }
                     }
                     case "knowledge" -> {
                         if(cfg.hasNonNull("libraryId"))Knowledge.library(c,cfg.path("libraryId").asText());

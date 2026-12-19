@@ -187,8 +187,8 @@
     d.append(el("summary","",title),el("pre","",ModelEvidence.stringify(value)));
     return d;
   }
-  function toolRecord(events) {
-    const record=block("MCP 工具调用记录",events,true);
+  function toolRecord(events, fallback) {
+    const record=block(fallback?"模型切换与工具记录":"MCP 工具调用记录",events,true);
     const latest=new Map();
     for (const event of events) {
       if (event.kind.startsWith("mcp.") && event.data?.tool) {
@@ -400,7 +400,9 @@
           source.target="_blank";source.rel="noopener";items.push(source);
         }
       }
-      if (result.toolEvents?.length)items.push(toolRecord(result.toolEvents));
+      const fallback=ModelEvidence.guardFallback(result.toolEvents);
+      if (fallback)items.push(fallback);
+      if (result.toolEvents?.length)items.push(toolRecord(result.toolEvents,fallback));
       items.push(facts([["节点编号",selected],["类型",FlowKit.types[node.type]?.title||node.type],
         ["节点状态",recovery?"已降级":labels[node.state]],["开始",time(node.startedAt,true)],["结束",time(node.endedAt,true)],["耗时",duration(node.durationMs)]]));
       if (result.node.error&&!recovery) items.push(block("节点错误",result.node.error,true));
@@ -421,7 +423,8 @@
       if(result.origin)items.push(block("业务流程来源",result.origin));
       if (result.modelCall) {
         const {request,...receipt}=result.modelCall;
-        items.push(ModelEvidence.summary(request,receipt),block("实际模型请求",request),block("模型回执",receipt));
+        items.push(ModelEvidence.summary(request,receipt,!!fallback),block(fallback?"首轮模型请求":"实际模型请求",request),
+          block(fallback?"模型调用记录（含末次回执）":"模型回执",receipt));
       }
       if (result.approval) items.push(block("人工审批",result.approval));
       fill(...items);
@@ -432,12 +435,13 @@
   }
 
   function eventRow(event) {
-    const li=el("li"), title=el("strong","",eventNames[event.kind]||event.kind);
+    const fallback=ModelEvidence.guardLabel(event);
+    const li=el("li"), title=el("strong","",fallback?"尝试切换备用模型":eventNames[event.kind]||event.kind);
     if (selected && [event.nodeId,event.fromNode,event.toNode].includes(selected)) li.className="focus-event";
     const node=event.nodeId||event.toNode;
     if (node) title.append(document.createTextNode(" · "),nodeLink(data.nodes.find(n=>n.nodeId===node)?.name||node,node));
     li.append(title,el("small","","#"+event.seq+" · "+time(event.at,true)));
-    const note=[event.edgeId?event.fromNode+" → "+event.toNode+" · "+event.port:"",event.data?.note,event.data?.degradation?.message,event.data?.error?.message,event.data?.approvalStatus,event.data?.attemptId].filter(Boolean);
+    const note=[fallback,event.edgeId?event.fromNode+" → "+event.toNode+" · "+event.port:"",event.data?.note,event.data?.degradation?.message,event.data?.error?.message,event.data?.approvalStatus,event.data?.attemptId].filter(Boolean);
     if (note.length) li.append(el("small","",note.join(" · ")));
     return li;
   }

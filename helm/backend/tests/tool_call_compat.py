@@ -3,6 +3,7 @@ import json
 import threading
 from contextlib import suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from uuid import uuid4
 
 from authoring_fixture import AuthoringFixture, responses_round
 from runtime_support import FIXTURE_KEY, ROOT, Runtime, model_graph
@@ -15,6 +16,12 @@ RESPONSES = ("openai", "gpt-6.2-sol")
 PLAIN = "请比较 2 < 3，<today> 表示今天。"
 VALUES = ["订单甲", '订单乙 "附注"']
 USAGE = {"prompt_tokens": 7, "completion_tokens": 6, "total_tokens": 13}
+DECOY = "不得进入后续请求的样例参数"
+LEAKS = {
+    "legacy": "稍等。<｜tool▁calls▁begin｜><｜tool▁call▁begin｜>echo<｜tool▁sep｜>" + DECOY,
+    "glm": "<arg_key>text</arg_key><arg_value>" + DECOY + "</arg_value>",
+    "tool-json": json.dumps({"name": "m1_echo", "arguments": {"text": DECOY}}, ensure_ascii=False),
+}
 
 
 def encode(value):
@@ -32,6 +39,8 @@ def candidate(alias, case):
 
 def chat(body, case):
     """先给出完整消息及终止原因，再由 chat_stream 生成等价的分片。"""
+    if case in LEAKS:
+        return {"role": "assistant", "content": LEAKS[case]}, "stop"
     history = body["messages"]
     if history[-1]["role"] == "tool":
         text = " / ".join(json.loads(m["content"])["content"][0]["text"]
@@ -96,6 +105,8 @@ def chat_stream(message, reason, case, metadata):
         if text:
             # <tool_call> 和 <today> 共用前缀，同一片先送正文和 <to，后面再切断结束标签。
             split = text.index("<to") + 3 if "<to" in text else 2
+            if case == "legacy":
+                split = text.index("<｜tool") + 5
             for piece in (text[:split], text[split:-3], text[-3:]) if len(text) > 9 else (text[:split], text[split:]):
                 yield chunk({field: piece})
     calls = message.get("tool_calls", [])
@@ -166,6 +177,12 @@ class ModelHandler(BaseHTTPRequestHandler):
         case = self.server.case
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.server.requests.append((self.path, body))
+        if isinstance(case, tuple):
+            # 分别控制主模型、备用模型或工具派发后的回复。多发请求也计入收件记录。
+            index = len(self.server.requests) - self.server.mark - 1
+            if index >= len(case):
+                return self.send_error(400)
+            case = case[index]
         if case.startswith("recheck-"):
             # 首次仅返回疑似正文，第二次让模型按用例确认或否认。第三次只应回填工具结果。
             attempt = len(self.server.requests) - self.server.mark
@@ -176,9 +193,16 @@ class ModelHandler(BaseHTTPRequestHandler):
         provider = self.path.split("/")[1]
         if self.headers.get("Authorization") != "Bearer " + FIXTURE_KEY + "-" + provider:
             return self.send_error(401)
+        if case == "delayed-legacy":
+            self.server.paused.set()
+            if not self.server.resume.wait(10):
+                return
+            case = "legacy"
         if self.path.endswith("/responses"):
             last = body["input"][-1]
-            if last.get("type") == "function_call_output":
+            if case in LEAKS:
+                result = responses_round(body, text=LEAKS[case])
+            elif last.get("type") == "function_call_output":
                 result = responses_round(body, text=json.loads(last["output"])["content"][0]["text"])
             elif case == "candidate":
                 result = responses_round(body, text=candidate(body["tools"][0]["name"], case))
@@ -229,6 +253,181 @@ def verify_recheck(sent, events, trace):
     assert events[0]["kind"] == "model.continued" and events[0]["data"]["reason"] == "toolRecheck", trace
 
 
+def verify_options(rt, providers, model, mcp):
+    """保存后读回原节点，清除备用配置，再检查非法组合不能发起请求。"""
+    rt.write_config({"providers": providers, "default_model": "/".join(DEEPSEEK)})
+    request = model_graph(*DEEPSEEK)
+    graph = request["graph"]
+    cfg = graph["nodes"][1]["config"]
+    cfg.update(toolCallMode="strict", backupModelId="/".join(RESPONSES))
+    status, saved = rt.api("POST", "/workflows", {"graph": graph}, str(uuid4()))
+    assert status == 201, saved
+    path = "/workflows/" + saved["id"]
+    status, stored = rt.api("GET", path)
+    assert status == 200 and stored["graph"]["nodes"][1]["config"] == cfg
+
+    def verify_backup(expected):
+        status, report = rt.api("POST", "/template-check", {"graph": graph})
+        assert status == 200 and report["external"], report
+        item = next(row for row in report["nodes"] if row["id"] == "p")
+        assert item["model"] == "/".join(DEEPSEEK) and item.get("backupModel") == expected, item
+        status, data = rt.api("GET", "/resource-impact/models/" + "/".join(RESPONSES))
+        assert status == 200, data
+        roles = [row.get("modelRole") for row in data["references"]["items"]
+                 if row["workflowId"] == saved["id"] and row["nodeId"] == "p"]
+        assert roles == (["backup"] if expected else []), roles
+
+    verify_backup("/".join(RESPONSES))
+    cfg.pop("backupModelId")
+    cfg["toolCallMode"] = "compat"
+    status, edited = rt.api("PUT", path, {"graph": graph, "revision": stored["revision"]})
+    assert status == 200, edited
+    assert rt.api("GET", path)[1]["graph"]["nodes"][1]["config"] == cfg
+    verify_backup(None)
+
+    before = len(model.requests), len(mcp.calls)
+    for mode, backup in (("unknown", None), (False, None), ("compat", "/".join(QWEN)),
+                         ("strict", "/".join(DEEPSEEK)), ("strict", "not-qualified")):
+        cfg["toolCallMode"] = mode
+        if backup is not None:
+            cfg["backupModelId"] = backup
+        status, error = rt.submit(request)
+        assert status == 422 and error["error"]["code"] == "GRAPH_INVALID", (mode, backup, error)
+
+    # 省略主模型时还须比对本次提交所用的默认值。
+    cfg.pop("modelId")
+    cfg["backupModelId"] = "/".join(DEEPSEEK)
+    status, error = rt.submit(request)
+    assert status in (400, 422) and error["error"]["code"] in ("INVALID_REQUEST", "GRAPH_INVALID"), error
+    cfg["backupModelId"] = "qwen/missing-model"
+    status, error = rt.submit(request)
+    assert status == 422 and error["error"]["code"] == "MODEL_NOT_CONFIGURED", error
+    assert before == (len(model.requests), len(mcp.calls))
+
+
+def guarded_workflows(rt, providers, model, mcp, tool):
+    """从工作流 API 验证严格阻断。请求序列和工具次数均由接收方独立核实。"""
+    verify_options(rt, providers, model, mcp)
+    counts = {"passed": 0, "blocked": 0, "switched": 0, "cancelled": 0}
+
+    def exercise(primary, backup, *script, reason=None, stream=True, tools=True, invoked=False, error=None):
+        # 两家启用不同的流式设置，强制由备用绑定重建请求。旧式候选复核不能抢在严格阻断前执行。
+        for provider, cfg in providers.items():
+            cfg.update(stream_tools=stream if primary[0] == provider else not stream, verify_text_tools=True)
+        rt.write_config({"providers": providers})
+        effort = "high" if primary in (RESPONSES, DEEPSEEK) else None
+        request = model_graph(*primary, effort=effort, fast=primary == RESPONSES)
+        cfg = request["graph"]["nodes"][1]["config"]
+        cfg.update(toolCallMode="strict", onError={"mode": "stop"})
+        if tools:
+            cfg["mcpTools"] = [tool]
+        if backup:
+            cfg["backupModelId"] = "/".join(backup)
+        model.case, model.mark = script, len(model.requests)
+        mark = len(mcp.calls)
+        if script[0] == "delayed-legacy":
+            model.paused.clear()
+            model.resume.clear()
+        rid = rt.create(request)
+        if script[0] == "delayed-legacy":
+            # 在收到主模型请求后变更备用指纹或取消，均不得向替代地址发送消息。
+            try:
+                assert model.paused.wait(5)
+                if error == "cancelled":
+                    assert rt.api("POST", f"/runs/{rid}/cancel", {})[0] == 200
+                else:
+                    providers[backup[0]]["stream_tools"] = stream
+                    rt.write_config({"providers": providers})
+            finally:
+                model.resume.set()
+        snap, detail = rt.wait(rid), rt.node(rid, "p")
+        sent, calls = model.requests[model.mark:], mcp.calls[mark:]
+        trace = (primary, backup, script, snap["run"]["status"], detail["node"].get("error"), len(sent), len(calls))
+        assert len(sent) == len(script), trace
+        assert calls == ([{"name": "echo", "arguments": {"text": VALUES[0]}}] if invoked else []), trace
+        assert DECOY not in encode([snap, detail, sent, calls]), trace
+        profile = rt.sql("SELECT model_profile_json FROM runs WHERE id=?", (rid,))[0][0]
+        pinned = json.loads(profile)["nodes"]["p"]
+        if backup:
+            assert pinned["backup"]["id"] == "/".join(backup) and pinned["backup"]["fingerprint"], trace
+        else:
+            assert "backup" not in pinned, trace
+        for i, (path, body) in enumerate(sent):
+            target = backup if reason and i else primary
+            provider, name = target
+            api = "responses" if target == RESPONSES and tools else "chat/completions"
+            assert path == f"/{provider}/{api}" and body["model"] == name, trace
+            assert body["stream"] is bool(tools and providers[provider]["stream_tools"]), trace
+        receipt = detail["modelCall"]
+        assert receipt["request"] == sent[0][1], trace
+        events = detail.get("toolEvents", [])
+        if reason:
+            assert events and events[0]["kind"] == "model.continued", trace
+            change = events[0]["data"]
+            assert change["reason"] == "guardFallback" and change["blockedReason"] == reason, trace
+            assert change["from"] == "/".join(primary) and change["to"] == "/".join(backup), trace
+            events = events[1:]
+            original, retry = sent[0][1], sent[1][1]
+            assert retry.get("input", retry.get("messages")) == original.get("input", original.get("messages")), trace
+            assert not {"thinking", "reasoning_effort", "reasoning"}.intersection(retry), trace
+            assert retry.get("service_tier", "default") == "default", trace
+            if tools:
+                def definitions(body):
+                    return [(f["name"], f["parameters"]) for item in body["tools"]
+                            for f in [item.get("function", item)]]
+                assert definitions(original) == definitions(retry), trace
+            def latest_evidence(target):
+                return rt.sql("SELECT success, result FROM resource_evidence WHERE kind='models' AND resource_id=? "
+                              "ORDER BY created_ms DESC LIMIT 1", ("/".join(target),))[0]
+            assert latest_evidence(primary) == (0, "MODEL_TOOL_BLOCKED"), trace
+            assert latest_evidence(backup)[0] == int(not error), trace
+            counts["switched"] += 1
+        assert [e["kind"] for e in events] == (
+            ["mcp.started", "mcp.succeeded", "model.continued"] if invoked else []), trace
+        if invoked:
+            assert events[0]["data"]["callId"] == events[1]["data"]["callId"] == "call_0", trace
+            last = sent[-1][1]
+            if "input" in last:
+                returned = last["input"][-1]
+                assert returned["type"] == "function_call_output" and returned["call_id"] == "call_0", trace
+                assert last["input"][:-1] == sent[-2][1]["input"] + model.responses[-2]["output"], trace
+            else:
+                assistant, returned = last["messages"][-2:]
+                assert returned["role"] == "tool" and returned["tool_call_id"] == "call_0", trace
+                if last["model"] == DEEPSEEK[1]:
+                    assert assistant["reasoning_content"] == "隔离推理片段", trace
+        if error == "cancelled":
+            assert snap["run"]["status"] == "cancelled" and not snap["outputs"], trace
+            counts["cancelled"] += 1
+        elif error:
+            assert snap["run"]["status"] == "failed" and detail["node"]["error"]["code"] == error, trace
+            assert not receipt.get("responseText") and not snap["outputs"], trace
+            counts["blocked"] += 1
+        else:
+            answer = "工具已收到 " + VALUES[0] if invoked else PLAIN
+            assert snap["run"]["status"] == receipt["status"] == "succeeded", trace
+            assert receipt["returnedModel"] == sent[-1][1]["model"], trace
+            assert snap["outputs"][0]["text"] == detail["output"]["text"] == receipt["responseText"] == answer, trace
+            counts["passed"] += 1
+
+    blocked = "MODEL_TOOL_BLOCKED"
+    exercise(DEEPSEEK, RESPONSES, "legacy", "normal", "normal", reason="TOOL_MARKUP", invoked=True)
+    exercise(RESPONSES, DEEPSEEK, "glm", "normal", "normal", stream=False, reason="TOOL_MARKUP", invoked=True)
+    exercise(QWEN, DEEPSEEK, "tool-json", "plain", reason="TOOL_JSON", tools=False)
+    exercise(DEEPSEEK, None, "legacy", tools=False, error=blocked)
+    exercise(DEEPSEEK, None, "legacy", stream=False, error=blocked)
+    exercise(QWEN, RESPONSES, "candidate", "legacy", reason="TOOL_MARKUP", error=blocked)
+    exercise(DEEPSEEK, QWEN, "normal", "legacy", invoked=True, error=blocked)
+    exercise(DEEPSEEK, QWEN, "normal", "normal", invoked=True)
+    exercise(QWEN, DEEPSEEK, "plain", tools=False)
+    exercise(QWEN, DEEPSEEK, "eof", error="MODEL_TOOL_PROTOCOL")
+    exercise(RESPONSES, DEEPSEEK, "refusal", error="MODEL_REFUSAL")
+    exercise(QWEN, DEEPSEEK, "unknown", error="MCP_NOT_SELECTED")
+    exercise(DEEPSEEK, QWEN, "delayed-legacy", error="MODEL_CONFIG_CHANGED")
+    exercise(DEEPSEEK, QWEN, "delayed-legacy", error="cancelled")
+    return counts
+
+
 def run():
     model = ThreadingHTTPServer(("127.0.0.1", 0), ModelHandler)
     model.url = "http://127.0.0.1:" + str(model.server_port)
@@ -249,7 +448,7 @@ def run():
             providers.setdefault(key, {"base_url": model.url + "/" + key, "proxy_url": None,
                                        "api_key": FIXTURE_KEY + "-" + key, "models": []})["models"].append(name)
 
-        def exercise(target, case, *, stream=True, tools=True, error=None, verify=None):
+        def exercise(target, case, *, stream=True, tools=True, error=None, verify=None, mode=None):
             key, name = target
             model.case = case
             if stream is None:
@@ -262,6 +461,8 @@ def run():
                 providers[key]["verify_text_tools"] = verify
             rt.write_config({"providers": providers})
             request = model_graph(key, name)
+            if mode is not None:
+                request["graph"]["nodes"][1]["config"]["toolCallMode"] = mode
             if tools:
                 request["graph"]["nodes"][1]["config"]["mcpTools"] = [server["id"] + "/echo"]
                 if case == "recheck-other-name":
@@ -357,8 +558,11 @@ def run():
             exercise(QWEN, case, verify=True, error=code)
         exercise(QWEN, "normal", verify=True)
         exercise(QWEN, "candidate", verify=False, error="MODEL_TOOL_CANDIDATE")
+        exercise(QWEN, "recheck-normal", verify=True, mode="compat")
+        guarded = guarded_workflows(rt, providers, model, mcp, server["id"] + "/echo")
         assert not mcp.sessions
-        return {**counts, "modelRequests": len(model.requests), "mcpCalls": len(mcp.calls), "scope": "loopback"}
+        return {**counts, "guarded": guarded, "modelRequests": len(model.requests),
+                "mcpCalls": len(mcp.calls), "scope": "loopback"}
     finally:
         try:
             rt.close()

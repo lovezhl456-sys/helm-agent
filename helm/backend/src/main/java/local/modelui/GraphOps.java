@@ -323,6 +323,24 @@ public final class GraphOps {
                 if (!valid) throw invalid("模型选项无效。", path + "." + key).node(id);
                 normalized.set(key, value);
             }
+            // 不为历史画布补写默认字段，避免旧工作流编辑和执行时的摘要发生变化。
+            if (config.has("toolCallMode")) {
+                String mode = config.path("toolCallMode").asText("");
+                if (!mode.equals("compat") && !mode.equals("strict"))
+                    throw invalid("工具调用模式须为兼容或严格。", path + ".toolCallMode").node(id);
+                normalized.put("toolCallMode", mode);
+            }
+            if (config.has("backupModelId")) {
+                String backup = config.path("backupModelId").asText("");
+                String field = path + ".backupModelId";
+                if (!"strict".equals(normalized.path("toolCallMode").textValue()))
+                    throw invalid("只有严格模式可配置备用模型。", field).node(id);
+                if (!MODEL_ID.matcher(backup).matches())
+                    throw invalid("备用模型编号无效。", field).node(id);
+                if (backup.equals(normalized.path("modelId").textValue()))
+                    throw invalid("备用模型必须与主模型不同。", field).node(id);
+                normalized.put("backupModelId", backup);
+            }
         }
         if (config.has("onError")) {
             normalized.set("onError", NodeFallback.policy(type, normalized, config.get("onError"), path + ".onError", id));

@@ -113,6 +113,8 @@ python3 -B helm/backend/tests/phase1_upgrade.py --mysql --baseline /path/to/lega
 
 在已构建 JAR 的仓库中，运行 `python3 -B helm/deploy/verify.py full --job implementation --built`。该作业包括模型配置、回环协议、权限、取消和运行恢复。桌面交互单独执行 `python3 -B helm/backend/tests/model_settings.py --browser`，需要已有的 Playwright 与 Chromium。均不需要真实模型凭据。
 
+单独运行 `python3 -B helm/backend/tests/tool_call_compat.py` 可从独立工作流入口检查旧配置、显式兼容模式和严格模式。测试用本机模型替身和回显 MCP 核对实际收到的请求，覆盖不同协议间切换、首轮阻断、主备都被阻断、取消、配置变化及工具发出后不重发。事件 `model.continued` 的 `guardFallback` 表示切换备用模型，`toolRecheck` 表示兼容模式的候选复核。核对首轮请求、末次回执、两侧资源验证记录，并确保被阻断的参数未进入下一次请求或运行输出。
+
 [工具兼容组件](../backend/src/main/java/dev/toolcall/compat/ToolCallStream.java)以独立仓库的固定源码快照纳入构建。锁文件记录 Maven 坐标与逐文件摘要，正式构建不依赖未发布的自定义制品或相邻目录。不要在快照里另改一份解析逻辑。
 
 - 核对快照执行 `python3 -B helm/deploy/toolcall-source.py`。
