@@ -139,6 +139,13 @@ public final class GraphOps {
             if (spec == null) throw invalid("未知节点类型。", path + ".type").node(id);
             if (types.putIfAbsent(id, type) != null) throw invalid("节点编号重复。", path + ".id").node(id);
             ObjectNode config = normalizeConfig(node.get("config"), type, spec, path + ".config", id);
+            if (node.path("config").has("toolPolicy")) {
+                String field = path + ".config.toolPolicy";
+                if (!"llm".equals(type)) throw invalid("只有模型节点可设置工具执行要求。", field).node(id);
+                normalizeToolPolicy(node.path("config").path("toolPolicy"), config, field, id);
+                if (config.has("toolPolicy") && (config.has("agentRole") || GeneralWorkflows.isGeneral(graph)))
+                    throw invalid("只有独立业务工作流的模型节点可要求调用工具。", field).node(id);
+            }
             ObjectNode item = cleanNodes.addObject();
             item.put("id", id);
             item.put("type", type);
@@ -361,6 +368,54 @@ public final class GraphOps {
     private static boolean contains(JsonNode array, JsonNode value) {
         for (JsonNode item : array) if (item.equals(value)) return true;
         return false;
+    }
+
+    private static void normalizeToolPolicy(JsonNode policy, ObjectNode config, String path, String id) {
+        String mode = policy.path("mode").asText("");
+        if (!policy.isObject() || !Set.of("auto", "required", "receipt").contains(mode))
+            throw invalid("工具执行要求无效。", path + ".mode").node(id);
+        boolean receipt = "receipt".equals(mode);
+        boolean status = policy.has("statusPath") || policy.has("expectedStatus");
+        int fields = 1;
+        if (policy.has("batchSize")) {
+            JsonNode batch = policy.get("batchSize");
+            if (!"required".equals(mode) || !batch.isIntegralNumber() || !batch.canConvertToInt()
+                    || batch.intValue() < 1 || batch.intValue() > 8)
+                throw invalid("仅必须调用模式可指定单批调用次数，请填写 1 到 8 的整数。", path + ".batchSize").node(id);
+            fields++;
+        }
+        if (receipt) {
+            fields += status ? 3 : 1;
+            String value = policy.path("valuePath").asText("");
+            if (!structuredPointer(value) && !(value.length() <= 256 && value.matches("/content/(?:0|[1-9][0-9]*)/text")))
+                throw invalid("请填写工具文本或结构化回执字段的有效路径。", path + ".valuePath").node(id);
+            if (status) {
+                if (!structuredPointer(policy.path("statusPath").asText("")))
+                    throw invalid("状态路径须指向结构化回执字段。", path + ".statusPath").node(id);
+                String expected = policy.path("expectedStatus").textValue();
+                if (expected == null || expected.isEmpty() || expected.length() > 128 || !expected.equals(trim(expected)))
+                    throw invalid("期望状态须为 1 至 128 字的文本，首尾不得有空白。", path + ".expectedStatus").node(id);
+            }
+        }
+        if (policy.size() != fields)
+            throw invalid("工具执行要求包含多余字段。", path).node(id);
+        // 自动模式不改变历史图、运行快照及预检令牌。
+        if ("auto".equals(mode)) return;
+        int tools = config.path("mcpTools").size();
+        if (tools == 0) throw invalid("请先绑定至少一个 MCP 工具。", path).node(id);
+        if (receipt && (tools != 1 || !"plain".equals(config.path("format").textValue())))
+            throw invalid("核对回执要求仅绑定一个 MCP 工具，并使用纯文本答复。", path).node(id);
+        config.set("toolPolicy", policy.deepCopy());
+    }
+
+    private static boolean structuredPointer(String path) {
+        if (path.length() > 256 || !path.startsWith("/structuredContent/") || path.endsWith("/") || path.contains("//"))
+            return false;
+        // JsonNode.at 对错误的 ~ 转义较宽松，保存时先按 JSON Pointer 约束拒绝。
+        for (int i = path.indexOf('~'); i >= 0; i = path.indexOf('~', i + 2)) {
+            if (!path.startsWith("~0", i) && !path.startsWith("~1", i)) return false;
+        }
+        return true;
     }
 
     static boolean validRefs(JsonNode refs) {

@@ -91,10 +91,11 @@ final class ProvidersModel {
     }
 
     Reply call(ProvidersConfig.Model model,ObjectNode body,String format,BooleanSupplier cancelled) {
-        return call(model,body,format,cancelled,false);
+        return call(model,body,format,cancelled,false,false);
     }
 
-    Reply call(ProvidersConfig.Model model,ObjectNode body,String format,BooleanSupplier cancelled,boolean strict) {
+    Reply call(ProvidersConfig.Model model,ObjectNode body,String format,BooleanSupplier cancelled,
+               boolean strict,boolean toolPolicy) {
         ObjectNode receipt=emptyReceipt();
         try {
             boolean responses=OpenAiResponses.enabled(model,body);
@@ -113,7 +114,8 @@ final class ProvidersModel {
                         throw err.upstream(status);
                     }
                     if(strict || body.has("tools")){
-                        var value=ModelToolAdapter.read(input,ProvidersHttp.header(headers,"Content-Type"),body,responses,receipt,strict);
+                        var value=ModelToolAdapter.read(input,ProvidersHttp.header(headers,"Content-Type"),
+                                body,responses,receipt,strict,toolPolicy);
                         return parse(responses?OpenAiResponses.adapt(value,receipt):value,format,true,receipt);
                     }
                     byte[] bytes=input.readNBytes(1024*1024+1);

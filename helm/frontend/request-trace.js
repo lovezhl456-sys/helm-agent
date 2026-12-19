@@ -17,7 +17,7 @@
   readRoute(params);
   let data=null, generation=0, watchTimer, searchTimer, recordGeneration=0, recordKey="", renderedNode=null;
   let eventGeneration=0, eventKey="", eventAfter=0, eventMore=null, eventBusy=false;
-  const eventNames={"route.decided":"选中路由","mcp.started":"派发 MCP 工具","mcp.succeeded":"MCP 工具返回","mcp.failed":"MCP 工具失败","model.continued":"继续调用模型","run.queued":"请求入队","run.started":"开始执行","run.waiting_approval":"请求等待审批","run.succeeded":"请求成功","run.failed":"请求失败","run.cancelled":"请求已取消","node.started":"节点开始","node.succeeded":"节点成功","node.skipped":"分支跳过","node.failed":"节点失败","node.cancelled":"节点取消","edge.taken":"连线已激活","edge.breakpoint_hit":"命中连线断点","edge.breakpoint_released":"断点已放行","approval.requested":"发起人工审批","approval.resolved":"审批已处理","model.intent_recorded":"记录模型调用"};
+  const eventNames={"route.decided":"选中路由","mcp.started":"开始 MCP 调用","mcp.succeeded":"MCP 工具返回","mcp.failed":"MCP 工具失败","model.continued":"继续调用模型","run.queued":"请求入队","run.started":"开始执行","run.waiting_approval":"请求等待审批","run.succeeded":"请求成功","run.failed":"请求失败","run.cancelled":"请求已取消","node.started":"节点开始","node.succeeded":"节点成功","node.skipped":"分支跳过","node.failed":"节点失败","node.cancelled":"节点取消","edge.taken":"连线已激活","edge.breakpoint_hit":"命中连线断点","edge.breakpoint_released":"断点已放行","approval.requested":"发起人工审批","approval.resolved":"审批已处理","model.intent_recorded":"记录模型调用"};
   eventNames["node.degraded"]="节点已降级";
   $("#request-trace").hidden=false;
   $("#back-requests").href=api.logURL(listFilters);
@@ -187,8 +187,8 @@
     d.append(el("summary","",title),el("pre","",ModelEvidence.stringify(value)));
     return d;
   }
-  function toolRecord(events, fallback) {
-    const record=block(fallback?"模型切换与工具记录":"MCP 工具调用记录",events,true);
+  function toolRecord(events, fallback, policy) {
+    const record=block(fallback?"模型切换与工具记录":"MCP 工具调用记录",events,!policy);
     const latest=new Map();
     for (const event of events) {
       if (event.kind.startsWith("mcp.") && event.data?.tool) {
@@ -203,7 +203,11 @@
       const call=el("section","mcp-call-summary"), heading=el("div","mcp-call-heading");
       heading.append(el("strong","",data.tool),el("span","ws-muted",data.server));
       const state=kind==="mcp.succeeded"?"succeeded":kind==="mcp.failed"?"failed":"running";
-      heading.append(badge(state));
+      const tag=badge(state);
+      if(policy&&state==="succeeded")tag.textContent="工具已返回";
+      if(policy&&state==="failed"&&data.result==null)
+        tag.textContent=data.error?.beforeTool===true?"请求未派发":"结果待核对";
+      heading.append(tag);
       const values=el("div","mcp-call-values");
       for (const [label,value] of [["调用参数",data.arguments], [data.error?"调用错误":"返回值",outcome]]) {
         const field=el("div");
@@ -402,7 +406,9 @@
       }
       const fallback=ModelEvidence.guardFallback(result.toolEvents);
       if (fallback)items.push(fallback);
-      if (result.toolEvents?.length)items.push(toolRecord(result.toolEvents,fallback));
+      const policy=ModelEvidence.toolPolicy(result);
+      if (policy)items.push(policy);
+      if (result.toolEvents?.length)items.push(toolRecord(result.toolEvents,fallback,policy));
       items.push(facts([["节点编号",selected],["类型",FlowKit.types[node.type]?.title||node.type],
         ["节点状态",recovery?"已降级":labels[node.state]],["开始",time(node.startedAt,true)],["结束",time(node.endedAt,true)],["耗时",duration(node.durationMs)]]));
       if (result.node.error&&!recovery) items.push(block("节点错误",result.node.error,true));
@@ -422,7 +428,7 @@
       }
       if(result.origin)items.push(block("业务流程来源",result.origin));
       if (result.modelCall) {
-        const {request,...receipt}=result.modelCall;
+        const {request,...receipt}=ModelEvidence.visibleCall(result);
         items.push(ModelEvidence.summary(request,receipt,!!fallback),block(fallback?"首轮模型请求":"实际模型请求",request),
           block(fallback?"模型调用记录（含末次回执）":"模型回执",receipt));
       }

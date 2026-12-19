@@ -7,3 +7,4 @@
 .tc-confirm footer{display:flex;justify-content:flex-end;gap:10px;margin-top:22px}
 .tc-action{min-height:37px;padding:8px 14px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--ink);font-size:14px;cursor:pointer}
 .tc-yes{color:var(--on);background:var(--accent);border-color:var(--accent)}
+:root[data-theme=dark] .tc-yes{color:var(--base)}

@@ -387,6 +387,8 @@ public final class Engine implements AutoCloseable {
                 action = execution.checked(evaluate(run,execution,lease));
             } catch (ApiError error) {
                 lease.check();
+                // 节点准备失败时也不能用预设结束语替代工作流要求的工具结果。
+                if (loaded.profile().path("nodes").path(key).has("toolPolicy")) throw error;
                 action = execution.recover(error);
                 if (action == null) throw error;
                 return complete(run,execution,action,error,attempted);

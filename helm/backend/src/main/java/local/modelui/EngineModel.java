@@ -106,7 +106,10 @@ final class EngineModel {
                 error = invalid;
             }
         }
-        if (error != null && outcome == null) outcome = execution.recover(error);
+        if (error != null && request.toolPolicy().isObject()) {
+            receipt.putNull("responseText");
+            outcome = null;
+        } else if (error != null && outcome == null) outcome = execution.recover(error);
         ApiError failure = error;
         NodeFallback.Action action = outcome;
         String status = failure == null ? "succeeded" :

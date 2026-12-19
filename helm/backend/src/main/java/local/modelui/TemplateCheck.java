@@ -72,6 +72,8 @@ final class TemplateCheck {
         for(var item:report.path("nodes"))if(item.has("blocked")){
             // 服务端解析的默认模型也受成员范围约束，权限拒绝不能被当成普通的资源失效。
             if("TEAM_DENIED".equals(item.path("code").asText()))throw TeamAccess.denied();
+            if("MCP_SCHEMA_UNSUPPORTED".equals(item.path("code").asText()))
+                throw new ApiError(422,"MCP_SCHEMA_UNSUPPORTED",item.path("blocked").asText()).node(item.path("id").asText());
             throw new ApiError(422,"DEPENDENCY_MISSING",item.path("blocked").asText()).node(item.path("id").asText());
         }
         return report;
@@ -89,13 +91,14 @@ final class TemplateCheck {
                 switch(type){
                     case "llm" -> {
                         external=true;
+                        var model=profile.path("nodes").path(id);
+                        McpToolPolicy.describe(model,item);
                         if(cfg.has("requiredTool")){
                             String required=cfg.path("requiredTool").asText();
                             boolean bound=false;
                             for(var ref:cfg.path("mcpTools"))if(ref.asText().endsWith("/"+required))bound=true;
                             if(!bound)throw new ApiError(422,"MCP_TOOL_MISSING","请先绑定 "+required+"。");
                         }
-                        var model=profile.path("nodes").path(id);
                         TeamAccess.require("view","models",model.path("id").asText());
                         item.put("model",model.path("id").asText());
                         if(cfg.path("mcpTools").isArray()&&!cfg.path("mcpTools").isEmpty()){

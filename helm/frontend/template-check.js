@@ -8,7 +8,13 @@
     if(modelNodes.length)parts.push(modelNodes.length+" 个模型节点（"+[...new Set(modelNodes.map(n=>n.model||"默认模型"))].join("、")+"），可能产生费用");
     const backups=[...new Set(modelNodes.map(n=>n.backupModel).filter(Boolean))];
     if(backups.length)parts.push("严格模式阻断后，工作流可能将原始请求发送给备用模型 "+backups.join("、"));
-    if(modelNodes.some(n=>n.tools))parts.push("可能调用 MCP 工具");
+    if(modelNodes.some(n=>n.tools&&!n.toolPolicy))parts.push("可能调用 MCP 工具");
+    const required=modelNodes.filter(n=>n.toolPolicy==="required"&&!n.toolBatchSize).length;
+    const receipt=modelNodes.filter(n=>n.toolPolicy==="receipt").length;
+    if(required)parts.push(required+" 个节点"+(required>1?"各":"")+"须成功调用 MCP 工具至少一次");
+    for(const n of modelNodes)if(n.toolPolicy==="required"&&n.toolBatchSize)
+      parts.push("「"+(n.name||n.id||"大模型")+"」须一次提交 "+n.toolBatchSize+" 次 MCP 工具调用，仅限一批");
+    if(receipt)parts.push(receipt+" 个节点"+(receipt>1?"各":"")+"须调用一次 MCP 工具，并按业务回执校验答复全文");
     if(apis.length)parts.push("真实接口 "+apis.map(n=>n.method||"未配置").join("、"));
     if(report.write)parts.push("工具或接口可能写入外部系统");
     if(!report.external)parts.push("无需外部调用");

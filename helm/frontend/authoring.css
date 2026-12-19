@@ -10,6 +10,14 @@
 @media(max-width:700px){.mcp-layout{grid-template-columns:minmax(0,1fr)}.author-form{padding:12px}.author-dialog .dialog-inner{padding:14px}#open-generate{padding:5px}#open-generate>span:first-child{display:none}.workspace .ws-header{gap:10px}.workspace .ws-header nav{gap:8px}}
 
 :root[data-theme=dark] .author-form .ws-primary,:root[data-theme=dark] #new-server,:root[data-theme=dark] .author-dialog .primary{background:var(--accent);color:#171523}
+#receipt-dialog {width:min(500px,90vw)}
+#receipt-dialog .field-help {margin:0 0 16px}
+#receipt-dialog fieldset {margin:0;padding:0;border:0;min-width:0}
+#receipt-dialog input:not([type=checkbox]) {font-family:var(--mono);font-size:13px}
+#receipt-dialog small {line-height:1.55;font-weight:400;color:var(--sub)}
+#receipt-dialog .receipt-error {color:var(--error);font-size:13px;line-height:1.55}
+#receipt-dialog footer {display:flex;gap:8px;align-items:center;justify-content:flex-end}
+#receipt-dialog footer small {margin-right:auto}
 #edge-break-dialog {
   --wire-bar:light-dark(#fafcfc,#14181e);--wire-surface:light-dark(#e9eff0,#20262e);
   --wire-border:light-dark(#b6c9c7,#455461);--wire-ink:light-dark(#172828,#ecf0f4);

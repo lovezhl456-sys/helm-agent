@@ -1,6 +1,7 @@
 "use strict";
 // model_settings.py --browser 创建临时服务，所有模型仅编辑配置，无线上调用。
 const assert=require("node:assert/strict");
+const path=require("node:path");
 const {randomUUID}=require("node:crypto");
 const {chromium}=require("playwright");
 const scope=require("./browser_fixture_scope.cjs");
@@ -11,6 +12,7 @@ async function checkWorkflowMode(page,llm){
   const saved=()=>page.evaluate(()=>JSON.parse(localStorage.getItem("model-ui.workflow.v1")).nodes.find(n=>n.id==="model").config);
   assert.equal(await mode.inputValue(),"compat");
   assert(!Object.hasOwn(await saved(),"toolCallMode"));
+  assert(!Object.hasOwn(await saved(),"toolPolicy"));
   assert.equal(await backup.count(),0);
   await mode.focus();
   await mode.selectOption("strict");
@@ -53,11 +55,15 @@ async function checkWorkflowMode(page,llm){
     await page.locator("#llm-model").waitFor({state:"hidden"});
     await llm.click();
   };
+  const server=randomUUID();
+  const servers=page.url().split("/practice/")[0]+"/api/model-ui/v1/mcp/servers";
+  await page.route(servers,route=>route.fulfill({json:{items:[{id:server,name:"订单服务",tools:[{name:"sample"},{name:"other"}]}]}}));
+  config.mcpTools=[server+"/sample"];
   config.agentRole="answer";
   await load();
   assert.equal(await mode.count(),0);
+  assert.equal(await page.locator("#llm-tool-policy").count(),0);
   delete config.agentRole;
-  config.mcpTools=[randomUUID()+"/sample"];
   config.backupModelId="qwen/other";
   await load();
   assert.equal(await mode.inputValue(),"strict");
@@ -76,6 +82,145 @@ async function checkWorkflowMode(page,llm){
   await mode.selectOption("compat");
   assert.equal(await backup.count(),0);
   assert(!Object.hasOwn(await saved(),"backupModelId"));
+  await checkToolPolicy(page,llm,saved,config,load);
+  await page.unroute(servers);
+}
+
+async function checkToolPolicy(page,llm,saved,config,load){
+  const policy=page.locator("#llm-tool-policy"),dialog=page.locator("#receipt-dialog");
+  const batch=page.locator("#llm-tool-batch-size");
+  const tools=page.locator(".mcp-node-tools .tool-check input"),format=page.getByRole("combobox",{name:"答复格式"});
+  const value=dialog.locator("[name=valuePath]"),status=dialog.locator("[name=statusPath]");
+  const expected=dialog.locator("[name=expectedStatus]"),submit=dialog.getByRole("button",{name:"保存规则"});
+  const shot=async label=>{
+    if(!process.env.HELM_UI_PROOFS)return;
+    const theme=await page.locator("html").getAttribute("data-theme");
+    await page.screenshot({path:path.join(process.env.HELM_UI_PROOFS,label+"-"+page.viewportSize().width+"-"+theme+".png")});
+  };
+  assert.equal(await policy.inputValue(),"auto");
+  assert.equal(await batch.count(),0);
+  await policy.selectOption("required");
+  assert.deepEqual((await saved()).toolPolicy,{mode:"required"});
+  assert.equal(await batch.inputValue(),"");
+  assert.equal(await batch.locator("option").count(),9);
+  await batch.focus();await batch.selectOption("8");
+  assert(await batch.evaluate(el=>el===document.activeElement));
+  assert.deepEqual((await saved()).toolPolicy,{mode:"required",batchSize:8});
+  await batch.selectOption("");
+  assert.deepEqual((await saved()).toolPolicy,{mode:"required"});
+  await batch.selectOption("2");
+  await page.reload();await llm.click();
+  const fixed={mode:"required",batchSize:2};
+  assert.equal(await batch.inputValue(),"2");
+  assert.deepEqual((await saved()).toolPolicy,fixed);
+  await tools.first().waitFor();
+  await shot("batch");
+  await tools.first().click();
+  assert(await tools.first().isChecked());
+  assert.deepEqual((await saved()).toolPolicy,fixed);
+  assert.match(await page.locator("#toast").innerText(),/改为自动/);
+  await tools.last().click();
+  assert.equal((await saved()).mcpTools.length,2);
+  assert(await policy.locator("option[value=receipt]").isDisabled());
+  await tools.last().click();
+  await policy.selectOption("receipt");
+  await dialog.waitFor();
+  assert.equal(await value.inputValue(),"/content/0/text");
+  await page.keyboard.press("Escape");
+  assert.equal(await policy.inputValue(),"required");
+  assert.equal(await batch.inputValue(),"2");
+  await policy.selectOption("receipt");
+  await value.fill("/content/01/text");await submit.click();
+  assert.match(await dialog.getByRole("alert").innerText(),/整数索引/);
+  const receipt={mode:"receipt",valuePath:"/structuredContent/message",statusPath:"/structuredContent/status",expectedStatus:"completed"};
+  await value.fill(receipt.valuePath);
+  await dialog.getByRole("checkbox").press("Space");
+  await status.fill("/content/0/text");await submit.click();
+  assert.match(await dialog.getByRole("alert").innerText(),/状态路径/);
+  await status.fill(receipt.statusPath);
+  await expected.fill(" completed");await submit.click();
+  assert.match(await dialog.getByRole("alert").innerText(),/期望状态/);
+  assert.deepEqual((await saved()).toolPolicy,fixed);
+  await expected.fill(receipt.expectedStatus);
+  assert(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth+1&&d.scrollHeight<=d.clientHeight+1));
+  await shot("receipt");
+  await expected.press("Enter");
+  await dialog.waitFor({state:"hidden"});
+  assert.equal(await batch.count(),0);
+  assert.deepEqual((await saved()).toolPolicy,receipt);
+  assert(await policy.evaluate(el=>el===document.activeElement));
+  await page.reload();await llm.click();
+  assert.equal(await policy.inputValue(),"receipt");
+  await shot("policy");
+  await format.selectOption("json");
+  assert.equal(await format.inputValue(),"plain");
+  await tools.last().click();
+  assert(!await tools.last().isChecked());
+  assert.deepEqual((await saved()).toolPolicy,receipt);
+  await page.getByRole("button",{name:"编辑回执规则"}).click();
+  assert.equal(await expected.inputValue(),receipt.expectedStatus);
+  await dialog.getByRole("checkbox").uncheck();
+  await submit.click();
+  assert.deepEqual((await saved()).toolPolicy,{mode:"receipt",valuePath:receipt.valuePath});
+  Object.assign(config,await saved(),{toolPolicy:receipt});
+  delete config.backupModelId;
+  await load();
+  assert.deepEqual((await saved()).toolPolicy,receipt);
+  const checks=await page.evaluate(async()=>{
+    const graph=JSON.parse(localStorage.getItem("model-ui.workflow.v1"));
+    const cfg=graph.nodes.find(n=>n.id==="model").config;
+    const policy=cfg.toolPolicy;
+    const invalid=[null,{},[],{mode:"auto",valuePath:"/a"},{mode:"other"},{mode:"required",foo:1},
+      {mode:"auto",batchSize:1},{...policy,batchSize:1},
+      ...[null,0,-1,9,1.5,"2",true].map(batchSize=>({mode:"required",batchSize})),
+      {...policy,expectedStatus:1},{...policy,expectedStatus:"a".repeat(129)},{...policy,statusPath:"/structuredContent"},
+      {mode:"receipt",valuePath:policy.valuePath,statusPath:policy.statusPath},
+      ...["/content/-1/text","/content/01/text","/structuredContent/","/structuredContent/a//b","/structuredContent/~2","/structuredContent/"+"a".repeat(240)].map(valuePath=>({...policy,valuePath}))];
+    const rejected=invalid.every(toolPolicy=>{
+      try{FlowKit.normalizeToolPolicy(toolPolicy,cfg);return false;}catch{return true;}
+    });
+    let localError="";
+    try{await FlowKit.runGraph(graph,"本地回放",{pace:0});}catch(e){localError=e.message;}
+    const detail={toolPolicy:"receipt",node:{state:"failed",error:{code:"MCP_RECEIPT_MISMATCH"}},
+      toolEvents:[{kind:"mcp.started"},{kind:"mcp.succeeded",data:{result:"private-result"}}],
+      modelCall:{responseText:"draft"}};
+    const summary=ModelEvidence.toolPolicy(detail).textContent;
+    const masked=ModelEvidence.visibleCall(detail).responseText;
+    detail.node={state:"succeeded"};
+    const batch={...detail,toolPolicy:"required",toolBatchSize:2};
+    const short=ModelEvidence.toolPolicy(batch).textContent;
+    batch.node={state:"failed",error:{code:"MCP_CALL_LIMIT"}};
+    const delivery=beforeTool=>ModelEvidence.toolPolicy({...batch,node:{state:"failed",error:{code:"MCP_HTTP"}},
+      toolEvents:[{kind:"mcp.started"},{kind:"mcp.failed",data:{error:{beforeTool}}}]}).textContent;
+    return {rejected,localError,summary,masked,success:ModelEvidence.toolPolicy(detail).textContent,short,
+      handshake:delivery(true),uncertain:delivery(false),
+      failedBatch:ModelEvidence.toolPolicy(batch).textContent,
+      consent:TemplateChecks.risk({external:true,nodes:[{type:"llm",tools:1,toolPolicy:"required"},
+        {type:"llm",name:"出票",tools:1,toolPolicy:"required",toolBatchSize:2},{type:"llm",tools:1,toolPolicy:"receipt"}]})};
+  });
+  assert(checks.rejected);
+  assert.match(checks.localError,/后端校验/);
+  assert.match(checks.summary,/MCP_RECEIPT_MISMATCH/);
+  assert.doesNotMatch(checks.summary,/通过|private-result|draft/);
+  assert.equal(checks.masked,null);
+  assert.match(checks.success,/回执校验通过/);
+  assert.doesNotMatch(checks.short,/已满足/);
+  assert.match(checks.failedBatch,/固定一批 2 次.*MCP_CALL_LIMIT.*重试前/);
+  assert.match(checks.handshake,/已确认派发 0 次.*请求未派发.*MCP_HTTP/);
+  assert.doesNotMatch(checks.handshake,/工具已派发|重试前|结果待核对/);
+  assert.match(checks.uncertain,/结果待核对.*可能已经执行.*重试前/);
+  assert.doesNotMatch(checks.uncertain,/请求未派发|工具已派发/);
+  assert.match(checks.consent,/至少一次.*出票.*一次提交 2 次.*业务回执/);
+  config.toolPolicy=fixed;
+  await load();
+  assert.equal(await batch.inputValue(),"2");
+  assert.deepEqual((await saved()).toolPolicy,fixed);
+  await policy.selectOption("auto");
+  assert.equal(await batch.count(),0);
+  assert(!Object.hasOwn(await saved(),"toolPolicy"));
+  await tools.first().click();
+  assert.equal(await policy.count(),0);
+  assert(!Object.hasOwn(await saved(),"mcpTools"));
 }
 
 async function exercise(browser,meta,viewport,colorScheme){
@@ -188,7 +333,7 @@ async function exercise(browser,meta,viewport,colorScheme){
     await $("#model-info button").click();await focus("#model-search");
     assert.deepEqual(seen,Array(3).fill(["PUT","/api/model-ui/v1/model-settings"]));
     assert.deepEqual(issues,[]);
-    console.log(viewport.width,colorScheme,"模型列表、密钥、默认模型、工作流工具调用模式及备用模型、SSE 与工具复核读回通过");
+    console.log(viewport.width,colorScheme,"模型列表、密钥、默认模型、工作流工具调用模式及备用模型、固定批次与业务回执、SSE 与工具复核读回通过");
   }finally{await ctx.close();}
 }
 

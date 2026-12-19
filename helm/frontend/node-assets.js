@@ -28,6 +28,10 @@
     const section=element("section",null,"asset-section");
     section.append(element("h3","异常处理"));
     box.append(section);
+    if(node.config.toolPolicy){
+      section.append(element("p","当前工具执行要求生效时，节点遇错即停。切回自动后恢复原异常处理设置。","field-help"));
+      return;
+    }
     if (builtin) {
       section.append(element("p",builtin,"field-help"));
       return;

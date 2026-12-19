@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from authoring_fixture import AuthoringFixture, responses_round
 from runtime_support import FIXTURE_KEY, ROOT, Runtime, model_graph
+from tool_policy_cases import policy_workflows
 
 
 QWEN = ("qwen", "qwen-fixture")
@@ -20,6 +21,8 @@ DECOY = "不得进入后续请求的样例参数"
 LEAKS = {
     "legacy": "稍等。<｜tool▁calls▁begin｜><｜tool▁call▁begin｜>echo<｜tool▁sep｜>" + DECOY,
     "glm": "<arg_key>text</arg_key><arg_value>" + DECOY + "</arg_value>",
+    "kimi": "<tool_call_begin><tool_call_id>" + DECOY + "</tool_call_id><|tool_call_end|>",
+    "minimax": "开始。<minimax:tool_call><invoke name=\"m1_echo\">" + DECOY + "</invoke></minimax:tool_call>",
     "tool-json": json.dumps({"name": "m1_echo", "arguments": {"text": DECOY}}, ensure_ascii=False),
 }
 
@@ -39,6 +42,8 @@ def candidate(alias, case):
 
 def chat(body, case):
     """先给出完整消息及终止原因，再由 chat_stream 生成等价的分片。"""
+    if callable(case):
+        return case(body)
     if case in LEAKS:
         return {"role": "assistant", "content": LEAKS[case]}, "stop"
     history = body["messages"]
@@ -111,9 +116,12 @@ def chat_stream(message, reason, case, metadata):
                 yield chunk({field: piece})
     calls = message.get("tool_calls", [])
     if calls:
-        yield chunk({"tool_calls": [
+        initial = [
             {**call, "index": i, "function": {**call["function"], "arguments": call["function"]["arguments"][:5]}}
-            for i, call in enumerate(calls)]})
+            for i, call in enumerate(calls)]
+        if getattr(case, "repeat_index", False):
+            initial.append({"index": 0, "id": calls[0]["id"], "function": {"arguments": ""}})
+        yield chunk({"tool_calls": initial})
         # 完成顺序与声明顺序相反，后续空 id 不得覆盖第一次收到的编号。
         for i in reversed(range(len(calls))):
             tail = calls[i]["function"]["arguments"][5:]
@@ -183,7 +191,7 @@ class ModelHandler(BaseHTTPRequestHandler):
             if index >= len(case):
                 return self.send_error(400)
             case = case[index]
-        if case.startswith("recheck-"):
+        if isinstance(case, str) and case.startswith("recheck-"):
             # 首次仅返回疑似正文，第二次让模型按用例确认或否认。第三次只应回填工具结果。
             attempt = len(self.server.requests) - self.server.mark
             if attempt == 1:
@@ -228,8 +236,9 @@ class ModelHandler(BaseHTTPRequestHandler):
             return self.wfile.write(encode(result).encode())
         with suppress(BrokenPipeError, ConnectionResetError):
             self.wfile.write(b": keep-alive\r\n\r\n")
+            pause = case == "cancel" or getattr(case, "pause", False)
             for event in events:
-                if case == "cancel" and not self.server.paused.is_set() and event["choices"][0]["finish_reason"]:
+                if pause and not self.server.paused.is_set() and event["choices"][0]["finish_reason"]:
                     self.server.paused.set()
                     if not self.server.resume.wait(10):
                         return
@@ -413,6 +422,8 @@ def guarded_workflows(rt, providers, model, mcp, tool):
     blocked = "MODEL_TOOL_BLOCKED"
     exercise(DEEPSEEK, RESPONSES, "legacy", "normal", "normal", reason="TOOL_MARKUP", invoked=True)
     exercise(RESPONSES, DEEPSEEK, "glm", "normal", "normal", stream=False, reason="TOOL_MARKUP", invoked=True)
+    exercise(QWEN, DEEPSEEK, "kimi", "normal", "normal", reason="TOOL_MARKUP", invoked=True)
+    exercise(DEEPSEEK, None, "minimax", error=blocked)
     exercise(QWEN, DEEPSEEK, "tool-json", "plain", reason="TOOL_JSON", tools=False)
     exercise(DEEPSEEK, None, "legacy", tools=False, error=blocked)
     exercise(DEEPSEEK, None, "legacy", stream=False, error=blocked)
@@ -560,9 +571,10 @@ def run():
         exercise(QWEN, "candidate", verify=False, error="MODEL_TOOL_CANDIDATE")
         exercise(QWEN, "recheck-normal", verify=True, mode="compat")
         guarded = guarded_workflows(rt, providers, model, mcp, server["id"] + "/echo")
+        policy = policy_workflows(rt, providers, model, QWEN, DEEPSEEK)
         assert not mcp.sessions
-        return {**counts, "guarded": guarded, "modelRequests": len(model.requests),
-                "mcpCalls": len(mcp.calls), "scope": "loopback"}
+        return {**counts, "guarded": guarded, "policy": policy, "modelRequests": len(model.requests),
+                "mcpCalls": len(mcp.calls) + policy["mcpCalls"], "scope": "loopback"}
     finally:
         try:
             rt.close()

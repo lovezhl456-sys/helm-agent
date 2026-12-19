@@ -29,7 +29,7 @@ final class ProvidersConfig {
     static final List<String> DEEPSEEK_EFFORTS = List.of("none", "low", "high", "max");
     static final List<String> OPENAI_EFFORTS = List.of("low", "medium", "high", "xhigh", "max");
     private final Map<String, Model> models = new TreeMap<>();
-    private String defaultId;
+    private String defaultId = "";
 
     // 避免 record 的默认 toString 将模型密钥或代理认证信息写入日志。
     static final class Model {
@@ -295,9 +295,12 @@ final class ProvidersConfig {
             JsonNode cfg = n.path("config");
             ObjectNode primary = binding(cfg.path("modelId").asText(defaultId));
             // 只在工作流提交时固定策略。Agent 会话、质量执行和历史快照沿用原有模型绑定。
-            if (workflow && !cfg.has("agentRole") && "strict".equals(cfg.path("toolCallMode").asText())) {
-                primary.put("toolCallMode", "strict");
-                if (cfg.has("backupModelId")) primary.set("backup", binding(cfg.path("backupModelId").asText()));
+            if (workflow && !cfg.has("agentRole")) {
+                if ("strict".equals(cfg.path("toolCallMode").asText())) {
+                    primary.put("toolCallMode", "strict");
+                    if (cfg.has("backupModelId")) primary.set("backup", binding(cfg.path("backupModelId").asText()));
+                }
+                if (cfg.has("toolPolicy")) primary.set("toolPolicy", cfg.get("toolPolicy").deepCopy());
             }
             nodes.set(n.path("id").asText(), primary);
         }

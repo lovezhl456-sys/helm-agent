@@ -73,6 +73,50 @@
     section.append(node("strong","严格模式已阻断正文，尝试切换备用模型"),node("span",guardLabel(event)));
     return section;
   }
+  // 摘要只展示执行证据，原始工具调用记录仍可按需展开查看。
+  const toolErrors={
+    MCP_CALL_REQUIRED:"没有成功调用工具",MCP_CALL_LIMIT:"工具调用数量或批次不符合要求",
+    MCP_RECEIPT_INVALID:"回执字段或业务状态不符合要求",MCP_RECEIPT_MISMATCH:"答复全文与回执值不一致",
+    MCP_SCHEMA_UNSUPPORTED:"工具参数结构不受支持",MCP_HTTP:"工具服务返回 HTTP 错误",
+    MCP_TOOL_ERROR:"工具返回执行错误",MCP_TRANSPORT:"未能确认工具服务响应",
+    MCP_ARGUMENTS:"工具参数不符合要求",MODEL_TOOL_PROTOCOL:"工具调用信息不完整或存在冲突"
+  };
+  function toolPolicy(detail){
+    const mode=detail?.toolPolicy;
+    if(mode!=="required"&&mode!=="receipt")return null;
+    const section=node("section",null,"model-recovery");
+    section.setAttribute("aria-label","工具执行要求");
+    const count=mode==="receipt"?1:detail.toolBatchSize;
+    const title=mode==="receipt"?"校验业务回执":"必须调用工具"+(count?" · 固定一批 "+count+" 次":"");
+    section.append(node("strong",title));
+    const events=detail.toolEvents||[],status=detail.node;
+    // started 在握手前写入。只有实际拿到工具回执才能据此确认派发。
+    const started=events.filter(e=>e.kind==="mcp.started").length;
+    const returned=events.filter(e=>e.kind==="mcp.succeeded").length;
+    const before=events.filter(e=>e.kind==="mcp.failed"&&e.data?.error?.beforeTool===true).length;
+    const confirmed=returned+events.filter(e=>e.kind==="mcp.failed"&&e.data?.result!=null).length;
+    const unknown=Math.max(0,started-confirmed-before);
+    section.append(node("span","已确认派发 "+confirmed+" 次，正常返回 "+returned+" 次。"));
+    if(before)section.append(node("span",before+" 次在建立连接时失败，工具请求未派发。"));
+    if(unknown)section.append(node("span",unknown+" 次执行结果待核对。"));
+    const code=status?.error?.code;
+    if(Object.hasOwn(toolErrors,code))section.append(node("span",toolErrors[code]+" · "+code));
+    if(status?.state==="failed"||status?.state==="cancelled"){
+      section.dataset.outcome="failed";
+      if(unknown) section.append(node("span","工具可能已经执行，重试前请核对业务结果。"));
+      else if(confirmed) section.append(node("span","工具已派发，重试前请核对业务结果。"));
+    }else if(status?.state==="succeeded"&&!status.degraded&&!status.error&&
+      returned===started&&(count?returned===count:returned>0)){
+      section.dataset.outcome="passed";
+      section.append(node("span",mode==="required"?"已满足工具执行要求。":"回执校验通过，答复与回执值一致。"));
+    }
+    return section;
+  }
+  function visibleCall(detail){
+    if(!detail.toolPolicy||detail.node?.state==="succeeded"&&!detail.node.degraded&&!detail.node.error)
+      return detail.modelCall;
+    return {...detail.modelCall,responseText:null};
+  }
   function summary(request,receipt={},switched=false){
     const section=node("section",null,"model-evidence");
     const req=request||{},effort=req.reasoning?.effort??req.reasoning_effort;
@@ -113,5 +157,5 @@
     section.hidden=!section.childElementCount;
     return section;
   }
-  window.ModelEvidence={summary,stringify,recovery,isRecoveryNote,guardLabel,guardFallback};
+  window.ModelEvidence={summary,stringify,recovery,isRecoveryNote,guardLabel,guardFallback,toolPolicy,visibleCall};
 })();

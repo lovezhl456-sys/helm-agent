@@ -225,6 +225,43 @@
     if (new TextEncoder().encode(text).length>65536) throw Error("替代输出最多 64 KiB。");
     return {mode:"value",value:structuredClone(value)};
   }
+  function normalizeToolPolicy(policy,config){
+    if(!policy||typeof policy!=="object"||Array.isArray(policy)||!["auto","required","receipt"].includes(policy.mode))
+      throw Error("工具执行要求无效。");
+    const keys=policy.mode==="receipt"?["mode","valuePath","statusPath","expectedStatus"]:
+      policy.mode==="required"?["mode","batchSize"]:["mode"];
+    if(Object.keys(policy).some(k=>!keys.includes(k)))throw Error("工具执行要求中含有不适用的字段。");
+    if(policy.mode==="auto")return;
+    if(config.agentRole)throw Error("Agent 专属节点不支持工作流工具执行要求。");
+    if(!config.mcpTools?.length)throw Error("必须保留至少一个 MCP 工具。要解除绑定，请先将工具执行要求改为自动。");
+    if(policy.mode==="required"){
+      if(!Object.hasOwn(policy,"batchSize"))return {mode:"required"};
+      const size=policy.batchSize;
+      if(!Number.isInteger(size)||size<1||size>8)throw Error("固定批次的工具调用次数须为 1 至 8 的整数。");
+      return {mode:"required",batchSize:size};
+    }
+    if(config.mcpTools.length!==1||config.format!=="plain")
+      throw Error("校验业务回执须绑定一个工具并选择简短答复。请先更改工具执行要求。");
+    const invalid=(field,message)=>{throw Object.assign(Error(message),{field});};
+    for(const key of ["valuePath","statusPath"]){
+      if(key==="statusPath"&&!Object.hasOwn(policy,key))continue;
+      const path=policy[key],value=key==="valuePath",label=value?"回执值路径":"状态路径";
+      if(typeof path!=="string"||!path.length||path.length>256)
+        invalid(key,label+"须为 1 至 256 个字符。");
+      if(/~(?![01])/.test(path)||path.includes("//")||path.endsWith("/"))
+        invalid(key,label+"不能含空路径段。字段中的 ~ 和 / 请分别写成 ~0 和 ~1。");
+      if(!path.startsWith("/structuredContent/")&&!(value&&/^\/content\/(?:0|[1-9][0-9]*)\/text$/.test(path)))
+        invalid(key,value?"请使用 /content/0/text 等从 0 开始的整数索引，或 /structuredContent/ 下的字段。":"状态路径须指向 /structuredContent/ 下的字段。");
+    }
+    if(Object.hasOwn(policy,"statusPath")!==Object.hasOwn(policy,"expectedStatus"))
+      throw Error("状态路径和期望状态须同时填写。");
+    if(Object.hasOwn(policy,"expectedStatus")){
+      const expected=policy.expectedStatus;
+      if(typeof expected!=="string"||!expected.length||expected.length>128||expected!==expected.trim())
+        invalid("expectedStatus","期望状态须为 1 至 128 个字符，首尾不能有空白。");
+    }
+    return {...policy};
+  }
   function makeNode(type, id, x, y, name, config = {}) {
     const fields=Object.fromEntries(types[type].fields.map(f => [f.key, config[f.key] ?? f.value]));
     if(type==="variable"&&!Object.hasOwn(config,"scope"))delete fields.scope;
@@ -275,6 +312,11 @@
         if(typeof config.fastMode!=="boolean")throw Error("Fast 模式需要布尔值。");
         fields.fastMode=config.fastMode;
       }
+    }
+    if(Object.hasOwn(config,"toolPolicy")){
+      if(type!=="llm")throw Error("只有大模型节点支持工具执行要求。");
+      const policy=normalizeToolPolicy(config.toolPolicy,fields);
+      if(policy)fields.toolPolicy=policy;
     }
     if(Object.hasOwn(config,"onError")) fields.onError=normalizeOnError(type,{...fields,onError:config.onError});
     return {
@@ -548,6 +590,7 @@
     recoveryTypes,
     builtInRecovery,
     normalizeOnError,
+    normalizeToolPolicy,
     variableNamespace,
     example,
     scenes:sceneCatalog,

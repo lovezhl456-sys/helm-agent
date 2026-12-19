@@ -10,7 +10,12 @@
     for(const t of entries){
       const l=el("label"),input=el("input");l.className="tool-check";l.title=t.description||"";
       input.type="checkbox";input.value=t.key;input.checked=refs.includes(t.key);
-      input.onchange=()=>{const value=checked(box);if(value.length>16){input.checked=false;input.setCustomValidity("最多选择 16 个工具。");input.reportValidity();input.setCustomValidity("");return;}change(value);};
+      input.onchange=()=>{
+        const value=checked(box);
+        if(value.length>16){input.checked=false;input.setCustomValidity("最多选择 16 个工具。");input.reportValidity();input.setCustomValidity("");return;}
+        // 绑定与执行要求冲突时，保持勾选状态与画布一致。
+        if(change(value)===false)input.checked=refs.includes(input.value);
+      };
       l.append(input,document.createTextNode(t.title));box.append(l);
     }
   }
@@ -19,6 +24,41 @@
     const title=el("h3","MCP 工具"),list=el("div"),manage=el("a","配置工具服务 ↗");
     manage.href="./mcp.html";manage.target="_blank";manage.rel="noopener";box.append(title,list,manage);
     try{choices(list,(await api.servers()).items,refs,change);}catch(e){list.textContent=e.message;}
+  }
+  function receipt(config,apply){
+    const dialog=$("#receipt-dialog"),form=dialog.querySelector("form"),inputs=form.elements;
+    const error=form.querySelector(".receipt-error"),note=form.querySelector('[role="status"]');
+    const status=form.querySelector("fieldset"),saved=config.toolPolicy;
+    inputs.valuePath.value=saved?.valuePath??"/content/0/text";
+    inputs.checkStatus.checked=!!saved?.statusPath;
+    inputs.statusPath.value=saved?.statusPath??"";
+    inputs.expectedStatus.value=saved?.expectedStatus??"";
+    const toggle=()=>{status.hidden=status.disabled=!inputs.checkStatus.checked;};
+    toggle();
+    inputs.checkStatus.onchange=toggle;
+    error.textContent="";
+    note.textContent=saved?.mode==="receipt"?"":"尚未保存";
+    form.oninput=()=>{error.textContent="";note.textContent="尚未保存";};
+    for(const close of dialog.querySelectorAll("[data-close]"))close.onclick=()=>dialog.close();
+    form.onsubmit=event=>{
+      event.preventDefault();
+      const draft={mode:"receipt",valuePath:inputs.valuePath.value};
+      if(inputs.checkStatus.checked){
+        draft.statusPath=inputs.statusPath.value;
+        draft.expectedStatus=inputs.expectedStatus.value;
+      }
+      try{
+        FlowKit.normalizeToolPolicy(draft,config);
+      }catch(e){
+        error.textContent=e.message;
+        inputs[e.field]?.focus();
+        return;
+      }
+      dialog.close();
+      apply(draft);
+    };
+    dialog.onclose=()=>{if(!dialog.open){form.reset();form.onsubmit=null;}};
+    dialog.showModal();
   }
   function generator(apply,readOnly){
     const dlg=$("#generate-dialog"),form=$("#generate-form"),status=$("#generate-status"),result=$("#generate-result");
@@ -57,5 +97,5 @@
     };
     $("#generate-apply").onclick=()=>{if(candidate&&!readOnly()&&apply(candidate))dlg.close();};
   }
-  window.ModelAuthoring={nodeTools,generator};
+  window.ModelAuthoring={nodeTools,receipt,generator};
 })();

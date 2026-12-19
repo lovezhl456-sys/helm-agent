@@ -1,8 +1,6 @@
 package local.modelui;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import dev.toolcall.compat.ArgumentChecks;
-import dev.toolcall.compat.ToolCallStream;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -15,7 +13,7 @@ final class McpExecution {
     private final McpRegistry registry;
     McpExecution(ProvidersHttp http,ProvidersModel model,McpRegistry registry){this.http=http;this.model=model;this.registry=registry;}
     private record Call(String id,McpRegistry.Tool tool,JsonNode args){}
-    private static List<Call> calls(JsonNode requests,List<McpRegistry.Tool> selected,Set<String> seen) {
+    private static List<Call> calls(JsonNode requests,List<McpRegistry.Tool> selected,Set<String> seen,McpToolPolicy policy) {
         List<Call> validated=new ArrayList<>();
         for(JsonNode call:requests){
             String id=call.path("id").asText("");
@@ -23,12 +21,8 @@ final class McpExecution {
                 throw new ApiError(422,"MCP_CALL_INVALID","模型返回空或重复的工具调用编号。");
             McpRegistry.Tool tool=selected.stream().filter(t->"function".equals(call.path("type").textValue()) && t.alias().equals(call.path("function").path("name").textValue())).findFirst()
                 .orElseThrow(()->new ApiError(422,"MCP_NOT_SELECTED","模型请求了当前节点未选择的工具。"));
-            JsonNode args;
-            try {
-                args=ArgumentChecks.validate(call.path("function").path("arguments").asText(""),tool.definition().path("inputSchema"));
-            } catch(ToolCallStream.Failure invalid) {
-                throw new ApiError(422,"MCP_ARGUMENTS","工具参数不是完整对象，或不符合所选工具的输入约束。");
-            }
+            JsonNode args=policy.arguments(call.path("function").path("arguments").asText(""),tool.definition().path("inputSchema"),
+                    "工具参数不是完整对象，或不符合所选工具的输入约束。");
             GraphOps.recordLimit(args);validated.add(new Call(id,tool,args));
         }
         return validated;
@@ -68,23 +62,26 @@ final class McpExecution {
     Providers.Outcome run(Providers.Prepared prepared,String run,ObjectNode node,BooleanSupplier cancelled){
         String nodeId=node.path("id").asText();
         Set<String> seen=new HashSet<>();
+        var policy=new McpToolPolicy(prepared.toolPolicy());
         ObjectNode body=prepared.body().deepCopy(),receipt=ProvidersModel.emptyReceipt();
         try {
             ModelToolAdapter.Review review=null;
             for(int round=0;round<=4;round++){
                 if(cancelled.getAsBoolean())throw new CancellationException();
                 try(var attempt=QualityTrace.begin("llm",prepared.model(),body,round+1)){
-                var reply=model.call(prepared.binding(),body,GraphOps.field(node,"format"),cancelled,prepared.strict());receipt=reply.receipt();
-                var local=J.obj("text",reply.text(),"message",reply.toolMessage(),"receipt",receipt);
-                if(review!=null){
-                    try { review.check(reply); }
-                    catch(ApiError mismatch){
-                        receipt.putNull("responseText");
-                        attempt.finish(null,mismatch);
-                        throw mismatch;
-                    }
+                var reply=model.call(prepared.binding(),body,GraphOps.field(node,"format"),cancelled,
+                        prepared.strict(),prepared.toolPolicy().isObject());
+                receipt=reply.receipt();
+                try {
+                    policy.checkReply(reply);
+                    if(review!=null)review.check(reply);
                     review=null;
+                }catch(ApiError mismatch){
+                    receipt.putNull("responseText");
+                    attempt.finish(null,mismatch);
+                    throw mismatch;
                 }
+                var local=J.obj("text",reply.text(),"message",reply.toolMessage(),"receipt",receipt);
                 attempt.finish(local,reply.error());
                 // 只对首轮正文阻断切换一次。已派发的工具不可随模型请求一起重放。
                 if (round == 0 && seen.isEmpty() && prepared.backup() != null && reply.error() != null
@@ -99,7 +96,7 @@ final class McpExecution {
                     continue;
                 }
                 if(round==0 && !prepared.strict() && prepared.binding().verifyTextTools && reply.error() instanceof ModelToolAdapter.Review candidate){
-                    candidate.prepare(body,prepared.tools());
+                    candidate.prepare(body,prepared.tools(),policy);
                     review=candidate;
                     registry.log(run,nodeId,"model.continued",J.obj("round",2,"reason","toolRecheck",
                             "previousCompletionId",receipt.path("completionId"),"previousUsage",receipt.path("usage")));
@@ -111,20 +108,25 @@ final class McpExecution {
                 JsonNode requests=message.path("tool_calls");
                 if(round==4 || seen.size()+requests.size()>8)throw new ApiError(422,"MCP_LIMIT","已达到工具调用轮数或数量上限。");
                 // 先验证整批调用，再执行任何一个工具。
-                List<Call> validated=calls(requests,prepared.tools(),seen);
+                List<Call> validated=calls(requests,prepared.tools(),seen,policy);
                 ProvidersModel.appendAssistant(body,message,prepared.provider());
                 for(Call call:validated){
                     if(cancelled.getAsBoolean())throw new CancellationException();
                     ObjectNode entry=J.obj("callId",call.id,"server",call.tool.server().name,"tool",call.tool.definition().path("name"),"arguments",call.args,"round",round+1);
                     registry.log(run,nodeId,"mcp.started",entry);
                     JsonNode result;
-                    try{result=tracked(call,round+1,cancelled);}
+                    try{
+                        result=tracked(call,round+1,cancelled);
+                        if(prepared.toolPolicy().isObject() && result.has("isError") && !result.path("isError").isBoolean())
+                            throw new ApiError(422,"MCP_PROTOCOL","工具响应中的 isError 须为布尔值。");
+                    }
                     catch(ApiError err){
                         entry.set("error",err.data());registry.log(run,nodeId,"mcp.failed",entry,call.tool());throw err;
                     }
                     boolean failed=result.path("isError").isBoolean() && result.path("isError").booleanValue();
                     entry.set("result",result);registry.log(run,nodeId,failed?"mcp.failed":"mcp.succeeded",entry,call.tool());
                     if(failed)throw new ApiError(422,"MCP_TOOL_ERROR","MCP 工具返回执行错误，详情见节点调用记录。");
+                    policy.succeeded(result);
                     ProvidersModel.appendTool(body,call.id,result);
                 }
                 }

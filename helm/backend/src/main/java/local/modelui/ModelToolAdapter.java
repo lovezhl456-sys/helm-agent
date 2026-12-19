@@ -3,7 +3,6 @@ package local.modelui;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.toolcall.compat.ToolCallStream;
-import dev.toolcall.compat.ArgumentChecks;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
@@ -24,16 +23,12 @@ final class ModelToolAdapter {
             detail("candidateCount",J.tree(candidates.size()));
         }
 
-        void prepare(ObjectNode body, List<McpRegistry.Tool> tools) {
+        void prepare(ObjectNode body, List<McpRegistry.Tool> tools, McpToolPolicy policy) {
             if(candidates.size()>8)throw new ApiError(422,"MCP_LIMIT","正文中的工具候选过多。");
             for(var candidate:candidates){
                 var tool=tools.stream().filter(t -> candidate.name().equals(t.alias())).findFirst()
                         .orElseThrow(() -> new ApiError(422,"MCP_NOT_SELECTED","候选工具未被选中。"));
-                try {
-                    ArgumentChecks.validate(candidate.arguments(),tool.definition().path("inputSchema"));
-                } catch(ToolCallStream.Failure invalid) {
-                    throw new ApiError(422,"MCP_ARGUMENTS","候选参数不符合所选工具的输入约束。");
-                }
+                policy.arguments(candidate.arguments(),tool.definition().path("inputSchema"),"候选参数不符合所选工具的输入约束。");
             }
             // 只补协议约束，不将异常正文、候选函数名或参数喂回模型，也不伪造工具结果。
             var first=body.path(body.has("input")?"input":"messages").path(0);
@@ -62,7 +57,7 @@ final class ModelToolAdapter {
     }
 
     static JsonNode read(InputStream input, String media, ObjectNode body, boolean responses,
-                         ObjectNode receipt, boolean strict) throws IOException {
+                         ObjectNode receipt, boolean strict, boolean toolPolicy) throws IOException {
         var names = new HashSet<String>();
         for (var def : body.path("tools"))
             names.add((responses ? def : def.path("function")).path("name").asText());
@@ -70,10 +65,17 @@ final class ModelToolAdapter {
         // 工作流只提交整轮结果，不能将尚未终结的增量记为成功。
         var adapter = strict ? ToolCallStream.guarded(protocol, names, ignored -> {})
                              : new ToolCallStream(protocol, names, ignored -> {});
+        // 仅在显式启用工作流策略时接受带类型的 Chat 部件，沿用 Agent、质量执行及旧节点的输入边界。
+        if (!responses && (strict || toolPolicy)) adapter.allowChatParts();
         boolean sse = media != null && "text/event-stream".equalsIgnoreCase(media.split(";", 2)[0].strip());
         try {
             var result = sse ? adapter.readSse(input) : adapter.readJson(readBody(input));
             if (!result.notices().isEmpty()) receipt.set("toolNotices", J.tree(result.notices()));
+            // 混合原生调用与候选的响应也要在候选复核、工具派发之前判断。
+            if (toolPolicy && result.notices().contains(ToolCallStream.Notice.AMBIGUOUS_PARAMETER))
+                throw new ApiError(422,"MODEL_TOOL_PROTOCOL","正文候选的参数边界不明确，未派发本批工具。");
+            if (toolPolicy && result.notices().contains(ToolCallStream.Notice.DUPLICATE_DELTA_INDEX))
+                throw new ApiError(422,"MODEL_TOOL_PROTOCOL","同一消息片段中工具调用序号重复，未派发本批工具。");
             var value=J.M.readTree(result.responseJson());
             if (result.kind() == ToolCallStream.Kind.REVIEW) {
                 ProvidersModel.metadata(responses ? OpenAiResponses.adapt(value,receipt) : value,receipt);

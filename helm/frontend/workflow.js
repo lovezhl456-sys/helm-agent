@@ -72,6 +72,8 @@
       }
       return makeNode(n.type, n.id, n.x, n.y, typeof n.name === "string" ? n.name.trim() : "", config);
     });
+    if(raw.workflowType==="general"&&nodes.some(n=>n.config.toolPolicy))
+      throw Error("通用前置工作流不能执行 MCP 工具。");
     const byId = new Map(nodes.map(n => [n.id, n]));
     if (byId.size !== nodes.length) throw new Error("节点编号重复。");
     if (nodes.filter(n => n.type === "start").length !== 1) throw new Error("每个工作流需要一个开始节点。");
@@ -396,6 +398,8 @@
     const graph = validateGraph(raw);
     if (graph.nodes.some(n=>n.type==="llm"&&!n.config.agentRole&&n.config.toolCallMode==="strict"))
       throw Error("严格模式需要后端执行，请在试运行面板切换执行方式。");
+    if (graph.nodes.some(n=>n.config.toolPolicy))
+      throw Error("工具执行要求需要后端校验，请在试运行面板切换执行方式。");
     if(graph.edges.some(e=>e.route))EdgeRoutes.validate(graph.edges);
     if (!String(question ?? "").trim()) throw new Error("请输入测试问题。");
     if (!graph.nodes.some(n => n.type === "end")) throw new Error("请先添加并连接一个结束节点。");

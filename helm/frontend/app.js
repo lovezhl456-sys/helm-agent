@@ -289,6 +289,7 @@
       clean = validateGraph(next);
       if(managed){
         if(graph.workflowType==="general"){
+          if(clean.nodes.some(n=>n.config.toolPolicy))throw Error("通用前置工作流不能执行 MCP 工具。");
           clean.workflowType="general";clean.outputKey=graph.outputKey;
         }else{
           delete clean.workflowType;delete clean.outputKey;
@@ -728,11 +729,13 @@
       if(d?.output!=null)target.append(dataBlock("节点输出",d.output,true));
       const fallback=ModelEvidence.guardFallback(d?.toolEvents);
       if(fallback)target.append(fallback);
-      if(d?.toolEvents?.length)target.append(dataBlock(fallback?"模型切换与工具记录":"MCP 工具调用记录",d.toolEvents,true));
+      const policy=ModelEvidence.toolPolicy(d);
+      if(policy)target.append(policy);
+      if(d?.toolEvents?.length)target.append(dataBlock(fallback?"模型切换与工具记录":"MCP 工具调用记录",d.toolEvents,!policy));
       if(d?.routing)target.append(dataBlock("连线路由决策",d.routing,true));
       if(d?.origin)target.append(dataBlock("业务流程来源",d.origin));
       if(d?.modelCall){
-        const {request,...receipt}=d.modelCall;
+        const {request,...receipt}=ModelEvidence.visibleCall(d);
         target.append(ModelEvidence.summary(request,receipt,!!fallback),dataBlock(fallback?"首轮模型请求":"实际模型请求",request),
           dataBlock(fallback?"模型调用记录（含末次回执）":"模型调用记录",receipt,true));
       }
@@ -805,6 +808,7 @@
           const config=draft.nodes.find(n=>n.id===node.id).config;
           if(refs.length)config.mcpTools=refs;else delete config.mcpTools;
         }));
+        if(!node.config.agentRole)drawToolPolicy(toolsBox,node);
       }
       settings.id="model-settings";body.append(settings);drawModelSettings(settings,node);
     }
@@ -968,6 +972,60 @@
     return ["queued","submitting","loading","running","waiting"].includes(session?.state);
   }
   function errorText(e) {return e ? (e.code ? e.code + " · " : "") + e.message : "";}
+  function drawToolPolicy(box,node){
+    const cfg=node.config,count=cfg.mcpTools?.length||0,policy=cfg.toolPolicy;
+    if(!count){
+      box.append(el("p","field-help","绑定工具后可要求实际调用，或校验业务回执。"));
+      return;
+    }
+    const mode=selectControl([["auto","自动"],["required","必须调用工具"],["receipt","校验业务回执"]]);
+    mode.id="llm-tool-policy";
+    mode.value=policy?.mode||"auto";
+    const eligible=count===1&&cfg.format==="plain";
+    mode.options[2].disabled=!eligible;
+    const guide={
+      auto:"由模型决定是否调用工具。",
+      required:"仅在工作流独立运行时生效。",
+      receipt:"独立运行时，须调用一次工具，答复全文须与回执值一致。"
+    };
+    const hint=eligible?"":"校验业务回执须只绑定一个工具，并选择简短答复。";
+    box.append(formField("工具执行要求",mode,guide[mode.value]+hint));
+    function savePolicy(next,focus=mode.id){
+      const scroll=body.scrollTop;
+      if(mutate(draft=>{
+        const config=draft.nodes.find(n=>n.id===node.id).config;
+        if(next)config.toolPolicy=next;
+        else delete config.toolPolicy;
+      })){
+        body.scrollTop=scroll;
+        document.getElementById(focus)?.focus();
+      }
+    }
+    const edit=()=>ModelAuthoring.receipt(cfg,savePolicy);
+    mode.onchange=()=>{
+      const selected=mode.value;
+      mode.value=policy?.mode||"auto";
+      if(selected==="receipt")edit();
+      else savePolicy(selected==="auto"?null:{mode:selected});
+    };
+    if(policy?.mode==="required"){
+      const options=[["","不限批次 · 至少一次"]];
+      for(let size=1;size<=8;size++)options.push([String(size),"固定一批 · "+size+" 次调用"]);
+      const batch=selectControl(options);
+      batch.id="llm-tool-batch-size";
+      batch.value=String(policy.batchSize??"");
+      batch.onchange=()=>savePolicy(batch.value?{mode:"required",batchSize:Number(batch.value)}:{mode:"required"},batch.id);
+      box.append(formField("调用批次",batch,policy.batchSize
+        ?"模型须一次提交 "+policy.batchSize+" 次工具调用。数量不符或再次提交时，整批不派发。已执行的调用不会撤回。"
+        :"至少成功调用一次工具。需要精确控制调用次数时，选择固定一批。"));
+    }
+    if(policy?.mode==="receipt"){
+      const summary=el("p","field-help",policy.statusPath?"同时校验业务状态 · 回执值路径 ":"回执值路径 ");
+      summary.append(el("code","",policy.valuePath));
+      box.append(summary,btn("编辑回执规则","outline",edit));
+    }
+    if(policy)box.append(el("p","field-help","后端会校验工具参数。不支持的参数结构会阻止运行。执行或校验失败时停止，不使用替代答复。"));
+  }
   function drawModelSettings(box,node){
     box.replaceChildren();
     const cfg=node.config, current=cfg.modelId || defaultModel;

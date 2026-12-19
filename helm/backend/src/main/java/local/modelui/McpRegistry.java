@@ -179,6 +179,7 @@ final class McpRegistry {
     List<Tool> selected(JsonNode node,JsonNode profile) {
         JsonNode refs=node.path("config").path("mcpTools");
         if(refs.isMissingNode() || refs.isEmpty())return List.of();
+        boolean checkSchema=profile.path("nodes").path(node.path("id").asText()).has("toolPolicy");
         Map<String,Server> servers=new HashMap<>();for(Server s:all())servers.put(s.id,s);
         List<Tool> result=new ArrayList<>();
         for(JsonNode ref:refs) {
@@ -191,6 +192,8 @@ final class McpRegistry {
                 throw new ApiError(422,"MCP_CHANGED","所选 MCP 服务已删除或在提交后发生变更。");
             JsonNode def=null;for(JsonNode d:s.tools)if(parts[1].equals(d.path("name").asText())){def=d;break;}
             if(def==null)throw new ApiError(422,"MCP_TOOL_MISSING","所选工具已从服务移除。");
+            // 预检和真实模型请求共用已授权的同一份工具定义。
+            if(checkSchema)McpToolPolicy.checkSchema(def.path("inputSchema"));
             String alias=parts[1].replace('.','_');alias="m"+(result.size()+1)+"_"+alias.substring(0,Math.min(alias.length(),54));
             result.add(new Tool(s,def,alias));
         }

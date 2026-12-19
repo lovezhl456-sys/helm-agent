@@ -18,23 +18,23 @@
   <link rel="stylesheet" href="./scenarios.css">
   <link rel="stylesheet" href="./canvas.css?v=010-2">
   <link rel="stylesheet" href="./canvas-controls.css?v=491189c030">
-  <script defer src="./catalog.js?v=088301f36d"></script>
-  <script defer src="./edge-routes.js?v=review-16"></script><script defer src="./workflow.js?v=ca55ec4b0d"></script>
+  <script defer src="./catalog.js?v=68ebb97953"></script>
+  <script defer src="./edge-routes.js?v=review-16"></script><script defer src="./workflow.js?v=5983d3b654"></script>
   <script defer src="./execution-path.js"></script><script defer src="./wire-renderers.js"></script><script defer src="./wire-effects.js"></script><script defer src="./wire-edit.js"></script>
   <script defer src="./canvas-instruments.js"></script><script defer src="./canvas-controls.js?v=e7303e0136"></script>
   <script defer src="./canvas-instances.js"></script><script defer src="./canvas.js?v=1bd541f630"></script>
   <script defer src="./run-debugger.js?v=858e193014"></script>
   <script defer src="./backend-client.js?v=2881feb0a5"></script>
-<link rel="stylesheet" href="./model-evidence.css?v=4495b4e02e"><script defer src="./model-evidence.js?v=a8f32b2e57"></script>
+<link rel="stylesheet" href="./model-evidence.css?v=647a3a19b8"><script defer src="./model-evidence.js?v=a312ef268f"></script>
   <script defer src="./workspace-api.js?v=a64ae9e7f9"></script>
   <script defer src="./managed-editor.js?v=ac7a97b019"></script>
-  <link rel="stylesheet" href="./authoring.css">
-  <script defer src="./authoring.js"></script>
-  <link rel="stylesheet" href="./template-check.css?v=010"><script defer src="./template-check.js?v=ff5ed3c573"></script><script defer src="./scenario-picker.js?v=010"></script>
-  <link rel="stylesheet" href="./node-assets.css?v=013"><script defer src="./node-assets.js?v=013"></script>
+  <link rel="stylesheet" href="./authoring.css?v=2e15bec84e">
+  <script defer src="./authoring.js?v=b52d55a997"></script>
+  <link rel="stylesheet" href="./template-check.css?v=bed4dbe8bb"><script defer src="./template-check.js?v=caaecd5113"></script><script defer src="./scenario-picker.js?v=010"></script>
+  <link rel="stylesheet" href="./node-assets.css?v=013"><script defer src="./node-assets.js?v=0d45343877"></script>
   <link rel="stylesheet" href="./helm-nav.css?v=235d202071"><script defer src="./helm-nav.js?v=73dcc1b87f"></script>
 <script defer src="./dialog-focus.js?v=f4abbffca2"></script>
-<script defer src="./app.js?v=7ec4364687"></script>
+<script defer src="./app.js?v=543826b514"></script>
 <link rel="stylesheet" href="./agent-resource.css?v=63f56c2177"></head>
 <body>
   <a class="skip" href="#stage">跳到工作流画布</a>
@@ -112,6 +112,27 @@
     <button class="primary" id="generate-submit" type="submit">生成预览</button></form>
     <p id="generate-status" role="status"></p>
     <section id="generate-result" hidden><h3 id="generated-name"></h3><div id="preview-host"></div><p id="generated-count"></p><button type="button" class="primary" id="generate-apply">应用到当前画布</button><small>应用后可用画布的撤销恢复。</small></section>
+  </div></dialog>
+  <dialog id="receipt-dialog" class="author-dialog" aria-labelledby="receipt-title"><div class="dialog-inner">
+    <div class="dialog-title"><h2 id="receipt-title">校验业务回执</h2>
+      <button type="button" class="square" data-close aria-label="关闭回执设置"><span data-icon="close"></span></button>
+    </div>
+    <p class="field-help">只调用一次工具。请从本次工具返回的可信结果中选取字段。去掉首尾空白后，模型的完整答复必须与回执值一致。</p>
+    <form method="dialog" autocomplete="off" spellcheck="false">
+      <label class="form-field">回执值路径
+        <input name="valuePath" placeholder="/content/0/text" autofocus>
+        <small>用 JSON 指针指定非空文本或数值，例如 /content/0/text 或 /structuredContent/answer。</small>
+      </label>
+      <label class="tool-check"><input type="checkbox" name="checkStatus">同时校验业务状态</label>
+      <fieldset hidden disabled>
+        <label class="form-field">状态路径<input name="statusPath" placeholder="/structuredContent/status"></label>
+        <label class="form-field">期望状态<input name="expectedStatus" placeholder="例如 completed">
+          <small>按文本匹配工具返回的字符串、数字或布尔值。不要填写密钥或个人信息。</small>
+        </label>
+      </fieldset>
+      <div class="receipt-error" role="alert"></div>
+      <footer><small role="status"></small><button type="button" class="outline" data-close>取消</button><button type="submit" class="primary">保存规则</button></footer>
+    </form>
   </div></dialog>
   <dialog id="edge-break-dialog" class="author-dialog" aria-labelledby="edge-break-title"><div class="dialog-inner">
     <div class="dialog-title"><h2 id="edge-break-title">连线断点</h2><button type="button" class="square" data-close aria-label="关闭断点设置">×</button></div>

@@ -181,7 +181,8 @@ final class Runs {
         if (turn == null) {
             for (var node : graph.path("nodes")) {
                 var pinned = profile.path("nodes").path(node.path("id").asText());
-                if (!"strict".equals(pinned.path("toolCallMode").asText())) continue;
+                // 主模型留空时也要校验实际冻结的默认模型。
+                if (!pinned.has("toolPolicy") && !"strict".equals(pinned.path("toolCallMode").asText())) continue;
                 TeamAccess.require("debug", "models", pinned.path("id").asText());
                 if (pinned.has("backup")) {
                     var backup = ProvidersConfig.backupBinding(node, pinned);
@@ -322,8 +323,11 @@ final class Runs {
             if (decision != null) result.set("routing", decoded(decision, "payload_json"));
             var config = definition.path("config");
             if (config.has("origin")) result.set("origin", config.get("origin"));
-            if (config.has("mcpTools") || config.has("backupModelId"))
+            if (config.has("mcpTools") || config.has("backupModelId")) {
                 result.set("toolEvents", toolEvents(c, run, node));
+                var binding = decoded(header, "model_profile_json").path("nodes").path(node);
+                McpToolPolicy.describe(binding, result);
+            }
             if ("human".equals(id(definition, "type"))) {
                 var decisionRow = one(c, "SELECT * FROM approvals WHERE run_id=? AND node_id=?", run, node);
                 if (decisionRow != null) result.set("approval", approval(decisionRow));

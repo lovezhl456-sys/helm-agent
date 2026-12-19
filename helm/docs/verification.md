@@ -115,8 +115,18 @@ python3 -B helm/backend/tests/phase1_upgrade.py --mysql --baseline /path/to/lega
 
 单独运行 `python3 -B helm/backend/tests/tool_call_compat.py` 可从独立工作流入口检查旧配置、显式兼容模式和严格模式。测试用本机模型替身和回显 MCP 核对实际收到的请求，覆盖不同协议间切换、首轮阻断、主备都被阻断、取消、配置变化及工具发出后不重发。事件 `model.continued` 的 `guardFallback` 表示切换备用模型，`toolRecheck` 表示兼容模式的候选复核。核对首轮请求、末次回执、两侧资源验证记录，并确保被阻断的参数未进入下一次请求或运行输出。
 
+该入口还会自动执行[工具执行要求回归](../backend/tests/tool_policy_cases.py)。它将模型请求、MCP 实收、模拟出票台账、最终答复和重提同一幂等键后的结果分别断言。测试环境只使用回环服务。按[工作流操作说明](user-guide.md#要求实际调用或按工具回执核对答复)手动验收时，至少检查以下几类相反结果。
+
+| 场景 | 通过条件 |
+|---|---|
+| 自动或必须调用 | 可以追问时允许直接返回。明确要求调用时直接答复报 `MCP_CALL_REQUIRED` |
+| 授权与输入定义 | 未绑定的工具、组合约束不符、重复槽位和疑似嵌套参数都不派发。远程引用等不支持的约束报 `MCP_SCHEMA_UNSUPPORTED`，不向上游发请求 |
+| 固定数量 | 少一笔、多一笔和第二批均报 `MCP_CALL_LIMIT`。检查被拒绝的整批未到达工具服务。正确批次保留每笔调用与回执编号 |
+| 实际业务状态 | 正常响应但业务拒绝时报 `MCP_RECEIPT_INVALID`。状态正确但答复多了其他文字时报 `MCP_RECEIPT_MISMATCH`，错误答复不写入节点输出 |
+| 失败与切换 | 握手失败与出票后返回 HTTP 503 的对照分别检查未派发和执行结果待核对。工具写入后失败保留已发生的操作记录，不自动补发。备用模型也必须遵守同一执行要求。不能用固定结束语代替成功结果 |
+
 [工具兼容组件](../backend/src/main/java/dev/toolcall/compat/ToolCallStream.java)以独立仓库的固定源码快照纳入构建。锁文件记录 Maven 坐标与逐文件摘要，正式构建不依赖未发布的自定义制品或相邻目录。不要在快照里另改一份解析逻辑。
 
 - 核对快照执行 `python3 -B helm/deploy/toolcall-source.py`。
-- 升级时先在独立仓库 `tool-call-compat` 运行 `mvn test`，再回到 Helm 仓执行 `python3 -B helm/deploy/toolcall-source.py --sync /path/to/tool-call-compat`。核对差异、锁文件和镜像白名单，再构建项目执行回归。
+- 升级时先在独立仓库 `tool-call-compat` 运行 `mvn verify` 和 `python3 scripts/check_regression.py`，再回到 Helm 仓执行 `python3 -B helm/deploy/toolcall-source.py --sync /path/to/tool-call-compat`。核对差异、锁文件和镜像白名单，再构建项目执行回归。
 - [Helm 模型适配器](../backend/src/main/java/local/modelui/ModelToolAdapter.java)负责选择协议与错误映射。[MCP 执行器](../backend/src/main/java/local/modelui/McpExecution.java)在任何业务请求派发前校验整批调用。没有必要用真实写操作来测试恢复逻辑。
