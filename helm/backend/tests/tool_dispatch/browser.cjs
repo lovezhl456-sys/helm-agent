@@ -103,7 +103,7 @@ module.exports=async function checkRules(page,llm,saved,server,servers){
   assert.deepEqual((await saved()).mcpTools,[action,query]);
   assert.deepEqual((await saved()).toolPolicy,expected);
   assert.deepEqual((await saved()).backupTriggers,triggers);
-  assert(await policy.locator('option[value=receipt]').isDisabled());
+  assert(await policy.locator('option[value=receipt]').evaluate(option=>option.disabled));
   await open.click();await field("matchPath").last().fill("/changed");
   await page.keyboard.press("Escape");await dialog.waitFor({state:"hidden"});
   assert.deepEqual((await saved()).toolPolicy,expected);
@@ -111,8 +111,8 @@ module.exports=async function checkRules(page,llm,saved,server,servers){
   await open.click();
   await field("objects").uncheck();await field("keyPath").selectOption("/requestId");
   await submit.click();await dialog.waitFor({state:"hidden"});
-  assert(await batch.locator("option[value='2']").isDisabled());
-  assert(!await policy.locator("option[value=receipt]").isDisabled());
+  assert(await batch.locator("option[value='2']").evaluate(option=>option.disabled));
+  assert(!await policy.locator("option[value=receipt]").evaluate(option=>option.disabled));
   await policy.selectOption("receipt");
   await $("#receipt-dialog [name=valuePath]").press("Enter");
   await open.click();await field("lockReply").check();await submit.click();
