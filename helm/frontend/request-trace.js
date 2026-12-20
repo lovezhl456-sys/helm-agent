@@ -442,12 +442,13 @@
 
   function eventRow(event) {
     const fallback=ModelEvidence.guardLabel(event);
-    const li=el("li"), title=el("strong","",fallback?"尝试切换备用模型":eventNames[event.kind]||event.kind);
+    const operation=ModelEvidence.operationLabel(event);
+    const li=el("li"), title=el("strong","",fallback?"尝试切换备用模型":operation?"业务操作核对":eventNames[event.kind]||event.kind);
     if (selected && [event.nodeId,event.fromNode,event.toNode].includes(selected)) li.className="focus-event";
     const node=event.nodeId||event.toNode;
     if (node) title.append(document.createTextNode(" · "),nodeLink(data.nodes.find(n=>n.nodeId===node)?.name||node,node));
     li.append(title,el("small","","#"+event.seq+" · "+time(event.at,true)));
-    const note=[fallback,event.edgeId?event.fromNode+" → "+event.toNode+" · "+event.port:"",event.data?.note,event.data?.degradation?.message,event.data?.error?.message,event.data?.approvalStatus,event.data?.attemptId].filter(Boolean);
+    const note=[fallback,operation,event.edgeId?event.fromNode+" → "+event.toNode+" · "+event.port:"",event.data?.note,event.data?.degradation?.message,event.data?.error?.message,event.data?.approvalStatus,event.data?.attemptId].filter(Boolean);
     if (note.length) li.append(el("small","",note.join(" · ")));
     return li;
   }

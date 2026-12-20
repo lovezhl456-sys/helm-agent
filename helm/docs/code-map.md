@@ -42,7 +42,14 @@
 - **模型发出了什么**。看 [ModelToolAdapter](../backend/src/main/java/local/modelui/ModelToolAdapter.java)。正文里出现类似工具调用的文字只代表候选。启用复核时还要对照后续结构化调用。底层 [ToolCallStream](../backend/src/main/java/dev/toolcall/compat/ToolCallStream.java) 由固定源码快照提供，[升级方法](verification.md#工具调用兼容与模型配置)包含摘要校验。
 - **业务侧执行了什么**。看 [McpExecution](../backend/src/main/java/local/modelui/McpExecution.java) 的 `calls` 与 `invoke`。先验证整批工具和参数，再逐项派发。用调用 ID 对照实际请求和回执，尤其要检查模型候选未被接受时的派发次数。
 
-改动后用[模型设置测试](../backend/tests/model_settings.py)核对配置来源，用[协议回归](../backend/tests/tool_call_compat.py)核对分片、错误和取消。测试输入只用合成数据。
+### 工具执行规则分别在哪里生效
+
+1. [规则编辑器](../frontend/tool-rules/editor.js)负责画布交互。[ToolPolicyConfig](../backend/src/main/java/local/modelui/ToolPolicyConfig.java)验证配置、路径和工具绑定。运行与回放使用各自冻结的配置。
+2. [McpInputs](../backend/src/main/java/local/modelui/McpInputs.java)读取本轮来源并缩小可见工具范围。主备模型和复核沿用同一份结果。通用的参数来源和逐项核对逻辑在 [DispatchChecks](../backend/src/main/java/dev/toolcall/compat/DispatchChecks.java)，组件不访问服务、数据库或模型。
+3. [McpExecution.checkTurn](../backend/src/main/java/local/modelui/McpExecution.java)供真实执行和质量回放共用。真实执行由 [McpOperations](../backend/src/main/java/local/modelui/McpOperations.java) 占用业务键、标记派发并按配置核实未知结果。[McpOperationStore](../backend/src/main/java/local/modelui/McpOperationStore.java)通过事务复用 `quality_commands` 表，独占 `mcp:v1:` 前缀。该记录独立于原运行的保留期限。回放只检查业务键，不占用生产记录。
+4. [ReceiptLock](../backend/src/main/java/local/modelui/ReceiptLock.java)从已完成的步骤和本轮配置恢复可信值。检查所走路径、答复步骤和最终输出，避免结束模板或后续答复改写。相关实现保持在 Helm 后端包内，编辑器与独立组件都不直接依赖持久化类。
+
+改动后用[模型设置测试](../backend/tests/model_settings.py)核对配置来源，用[协议回归](../backend/tests/tool_call_compat.py)核对分片、错误和取消。[派发回归](../backend/tests/tool_execution.py)统一发现并执行 `tests/tool_dispatch` 下的三个套件。可复用的模型、出票、查证和数据库操作放在该包内的 `*_fixture.py`，通用运行与质量夹具在 `runtime_support.py` 和 `quality_support.py`。新增派发用例直接引用夹具，避免从其他用例导入。测试输入只用合成数据。
 
 ## 4. 修复后，为什么有的调用没有再执行？
 

@@ -30,6 +30,8 @@ final class SourceValidation {
             while(match.find())refs.add(new Reference(field,match.group(1)));
         }
         if(type.equals("branch"))addPath(refs,"field",config.path("field"));
+        if(type.equals("llm"))ToolPolicyConfig.sources(config.path("toolPolicy"),
+                (field,path)->addPath(refs,field,path));
         if(type.equals("api")||type.equals("function")){
             for(var entry:config.path("bindings").properties()){
                 JsonNode binding=entry.getValue();

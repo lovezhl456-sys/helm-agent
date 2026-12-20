@@ -12,6 +12,11 @@
   }
   function toolForm(t={},open=true){
     const d=el("details"),sum=el("summary","",t.name||"新工具");d.open=open;d.append(sum);
+    // 只读声明属于服务端返回的工具。更改端点或改名后需要重新发现，不能挪给另一项操作。
+    if(t.annotations?.readOnlyHint===true&&[undefined,false].includes(t.annotations.destructiveHint)){
+      d.dataset.readOnlyName=t.name;
+      d.dataset.readOnlyEndpoint=$("#server-url").value.trim();
+    }
     for(const [key,title,value] of [["name","工具名称",t.name||""],["description","用途说明",t.description||""],["schema","输入参数 · JSON Schema",JSON.stringify(t.inputSchema||standard,null,2)]]){
       const label=el("label","",title),input=el(key==="name"?"input":"textarea");input.dataset.key=key;input.value=value;
       if(key==="name")input.required=true;
@@ -27,7 +32,8 @@
         const schema=JSON.parse(d.querySelector("[data-key=schema]").value);
         if(schema?.type==="object")count=Object.keys(schema.properties||{}).length;
       }catch{}
-      sum.replaceChildren(name,el("small","ws-muted"," · "+(count==null?"请核对参数":count+" 个参数")+(desc?" · 已填用途":"")));
+      sum.replaceChildren(name,el("small","ws-muted"," · "+(count==null?"请核对参数":count+" 个参数")+(desc?" · 已填用途":"")+
+        (readOnly(d,name)?" · 服务声明只读":"")));
     }
     describe();d.addEventListener("input",describe);
     d.append(action("移除此工具定义","ws-link",()=>{
@@ -35,6 +41,9 @@
       d.remove();markToolsChanged();
       focusField(adjacent?.querySelector("summary")||$("#add-tool"));
     }));return d;
+  }
+  function readOnly(form,name){
+    return form.dataset.readOnlyName===name&&form.dataset.readOnlyEndpoint===$("#server-url").value.trim();
   }
   function payload(withTools=true){
     const v={name:$("#server-name").value.trim(),endpoint:$("#server-url").value.trim(),tools:[]};
@@ -56,7 +65,9 @@
       if(schema?.type!=="object"||("properties" in schema&&(!schema.properties||typeof schema.properties!=="object"||Array.isArray(schema.properties)))||
          ("required" in schema&&(!Array.isArray(schema.required)||schema.required.some(k=>typeof k!=="string"))))
         throw ResourceForms.invalid(control("schema"),tool+" 的输入定义须为 object 类型，properties 为对象，required 为字段名数组。");
-      v.tools.push({name:tool,description:control("description").value,inputSchema:schema});
+      const definition={name:tool,description:control("description").value,inputSchema:schema};
+      if(readOnly(d,tool))definition.annotations={readOnlyHint:true};
+      v.tools.push(definition);
     }
     return v;
   }
@@ -189,6 +200,8 @@
   };
   $("#server-form").oninput=e=>{
     markChanged(!!e.target.closest("#definitions"));
+    if(e.target.id==="server-url")
+      for(const item of $("#definitions").querySelectorAll("[data-read-only-name]"))item.dispatchEvent(new Event("input"));
     if($("#server-search").value.trim()||e.target.matches("#server-name,#server-url"))renderList();
   };
   $("#discover").onclick=()=>work(async()=>{

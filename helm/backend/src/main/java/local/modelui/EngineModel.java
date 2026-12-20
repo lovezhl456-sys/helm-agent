@@ -43,11 +43,13 @@ final class EngineModel {
         ObjectNode receipt;
         String text;
         ApiError failure;
+        String primaryError=null;
         Providers.Prepared actual = request;
         lease.beginExternal();
         try {
             Providers.Outcome outcome = providers.invoke(request, run, node, lease::cancelled);
             actual = outcome.actual();
+            primaryError = outcome.primaryError();
             receipt = outcome.receipt();
             text = outcome.text();
             failure = outcome.error();
@@ -66,7 +68,7 @@ final class EngineModel {
             lease.endExternal();
         }
         barrier("reply", lease);
-        return record(run, execution, attempt, request, actual, receipt, text, failure, lease);
+        return record(run, execution, attempt, request, actual, receipt, text, failure, primaryError, lease);
     }
 
     static JsonNode structured(JsonNode schema, String text) {
@@ -83,7 +85,7 @@ final class EngineModel {
 
     private Engine.Result record(String run, NodeExecution execution, String attempt,
                                  Providers.Prepared request, Providers.Prepared actual, ObjectNode receipt,
-                                 String text, ApiError upstreamError, Engine.Lease lease) {
+                                 String text, ApiError upstreamError, String primaryError, Engine.Lease lease) {
         lease.check();
         ObjectNode context = execution.input(), node = execution.node();
         ObjectNode output = context.deepCopy();
@@ -130,7 +132,7 @@ final class EngineModel {
             if (changed != 1) throw EngineTransitions.conflict("模型回执已过期。");
             if (actual != request) {
                 ResourceEvidence.record(c, "models", request.id(), request.binding().fingerprint(),
-                        "工作流模型调用", false, "MODEL_TOOL_BLOCKED");
+                        "工作流模型调用", false, primaryError);
             }
             ResourceEvidence.record(c,"models",actual.id(),actual.binding().fingerprint(),
                 "工作流模型调用",failure==null,ResourceEvidence.modelSummary(node,actual,receipt,failure));

@@ -1,24 +1,11 @@
 """发布与升级子流程时按固定的模型和工具约束执行，所有业务操作都由回环替身计数。"""
 import json
 
-from agent_workspace import graph
 from authoring_fixture import AuthoringFixture
-from quality_review_knowledge import asset, prepare
-from quality_support import Lab
-from quality_us4 import create, until
-from runtime_support import await_value
-from team_acceptance import Member, enable
-
-PRIMARY = "deepseek/deepseek-flash"
-BACKUP = "deepseek/deepseek-v4-pro"
-OTHER = "openai/gpt-6.2-sol"
-NEW_BACKUP = "openai/gpt-6.2-astra"
-REQUIRED = {"mode": "required", "batchSize": 1}
-RECEIPT = {"mode": "receipt", "valuePath": "/content/0/text"}
-
-
-def release(lab, key):
-    return json.loads(lab.sql("SELECT doc FROM quality_releases WHERE id=?", (key,))[0][0])
+from quality_support import Lab, Member, asset, create, enable, prepare, until
+from runtime_support import await_value, graph
+from tool_dispatch.quality_fixture import BACKUP, NEW_BACKUP, OTHER, PRIMARY, RECEIPT, REQUIRED
+from tool_dispatch.store_fixture import release
 
 
 def models(snapshot):

@@ -146,6 +146,7 @@ public final class GraphOps {
                 if (config.has("toolPolicy") && GeneralWorkflows.isGeneral(graph))
                     throw invalid("通用前置工作流不能执行 MCP 工具。", field).node(id);
             }
+            ToolPolicyConfig.modelOptions(node.path("config"),config,type,path+".config",id);
             ObjectNode item = cleanNodes.addObject();
             item.put("id", id);
             item.put("type", type);
@@ -397,13 +398,18 @@ public final class GraphOps {
                     throw invalid("期望状态须为 1 至 128 字的文本，首尾不得有空白。", path + ".expectedStatus").node(id);
             }
         }
-        if (policy.size() != fields)
-            throw invalid("工具执行要求包含多余字段。", path).node(id);
         // 自动模式不改变历史图、运行快照及预检令牌。
-        if ("auto".equals(mode)) return;
+        if ("auto".equals(mode)) {
+            if (policy.size()!=1) throw invalid("自动模式不能附加执行要求。",path).node(id);
+            return;
+        }
         int tools = config.path("mcpTools").size();
         if (tools == 0) throw invalid("请先绑定至少一个 MCP 工具。", path).node(id);
-        if (receipt && (tools != 1 || !"plain".equals(config.path("format").textValue())))
+        int extra = ToolPolicyConfig.validate(policy,config.path("mcpTools"),path,id);
+        if (policy.size() != fields+extra)
+            throw invalid("工具执行要求包含多余字段。", path).node(id);
+        int actions = tools - (policy.path("operation").has("status") ? 1 : 0);
+        if (receipt && (actions != 1 || !"plain".equals(config.path("format").textValue())))
             throw invalid("核对回执要求仅绑定一个 MCP 工具，并使用纯文本答复。", path).node(id);
         config.set("toolPolicy", policy.deepCopy());
     }

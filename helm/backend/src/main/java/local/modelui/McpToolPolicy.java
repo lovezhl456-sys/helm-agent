@@ -16,12 +16,21 @@ final class McpToolPolicy {
         policy = frozen;
         receipt = "receipt".equals(policy.path("mode").asText());
     }
+    boolean uniqueReceipt() { return receipt || protectsWrites(); }
+    boolean protectsWrites() { return policy.has("operation"); }
 
     static void describe(JsonNode binding, ObjectNode item) {
+        if (binding.has("backupTriggers")) item.set("backupTriggers",binding.get("backupTriggers").deepCopy());
+        if (binding.has("allowFencedExamples")) item.put("allowFencedExamples",true);
         var frozen = binding.path("toolPolicy");
         if (!frozen.isObject()) return;
         item.put("toolPolicy", frozen.path("mode").asText());
         if (frozen.has("batchSize")) item.put("toolBatchSize", frozen.path("batchSize").intValue());
+        if (frozen.has("match")) item.put("matchCount",frozen.path("match").size());
+        if (frozen.has("objects")) item.put("hasObjects",true);
+        if (frozen.has("authorization")) item.put("hasAuthorization",true);
+        if (frozen.has("operation")) item.put("hasOperation",true);
+        if (frozen.has("lockReply")) item.put("lockReply",true);
     }
 
     static void checkSchema(JsonNode schema) {
@@ -51,7 +60,6 @@ final class McpToolPolicy {
     }
 
     JsonNode replayArguments(String raw, JsonNode schema) {
-        if (policy.isObject()) return callArguments(raw,schema);
         // 旧回放把字段校验失败记录在对应的工具决策中，以便复核未派发的原因。
         var args=J.parse(raw);
         if (!args.isObject()) throw ApiError.invalid("工具入参应为对象。");
@@ -81,6 +89,10 @@ final class McpToolPolicy {
     }
 
     private void checkCount(int count) {
+        if (policy.has("operation") && !policy.has("objects") && (called || count != 1))
+            throw new ApiError(422,"MCP_CALL_LIMIT","单个业务键只允许一次调用，本批未派发。");
+        if (policy.has("objects") && called)
+            throw new ApiError(422,"MCP_CALL_LIMIT","按对象核对只允许一批调用，本批未派发。");
         if (receipt && (called || count != 1))
             throw new ApiError(422, "MCP_CALL_LIMIT", "核对回执只允许调用一次工具，本批调用未派发。");
         if (policy.has("batchSize") && (called || count != policy.path("batchSize").intValue()))

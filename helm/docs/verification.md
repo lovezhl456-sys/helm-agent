@@ -117,12 +117,29 @@ python3 -B helm/backend/tests/phase1_upgrade.py --mysql --baseline /path/to/lega
 
 该入口还会自动执行[工具执行要求回归](../backend/tests/tool_policy_cases.py)。它将模型请求、MCP 实收、模拟出票台账、最终答复和重提同一幂等键后的结果分别断言。测试环境只使用回环服务。
 
+运行 [工具派发测试](../backend/tests/tool_execution.py) 时，默认使用独立 SQLite 库。下面的命令从仓库根目录执行。加 `--mysql` 会使用 Docker 新建临时 MySQL 8.4，结束后释放。CI 的 `implementation` 和 `mysql` 作业分别执行两种数据库的同组断言。
+
+~~~sh
+python3 -B helm/backend/tests/tool_execution.py
+python3 -B helm/backend/tests/tool_execution.py --mysql
+~~~
+
+可追加 `--suite rules`、`--suite operations` 或 `--suite answers` 定位单组失败。
+
+| 套件 | 必须核对的结果 |
+|---|---|
+| [rules](../backend/tests/tool_dispatch/rules.py) | 发送给主备模型的工具都在授权范围内。参数来源不符、重复对象和遗漏对象要整批拒绝。额外切换条件只在首轮且派发前有效。纯文字讲解须显式开启 |
+| [operations](../backend/tests/tool_dispatch/operations.py) | 同键异参、并发、运行过期和进程重启都不能重复写入。取消后释放占用，已发出的请求只做同键只读查证。错号、重复字段和无效状态不能当成成功 |
+| [answers](../backend/tests/tool_dispatch/answers.py) | 经过断点、子图和 Agent 模板后仍只返回可信值。下一轮不继承上轮的锁。核对已发布版本、自动及手动回放的真实写入次数 |
+
+桌面回归在 `product` 作业通过 `model_settings.py --browser` 执行。分别在笔记本和大屏、浅色和深色下用鼠标和键盘编辑规则，重开画布并执行。除配置读回外，还核对模型请求、工具实收、最终回执、故障查证和重复提交。
+
 | 入口 | 重点检查 |
 |---|---|
 | [Agent 会话](../backend/tests/agent_tool_policy.py)，随 `agent_canvas_routes.py` 运行 | 公共模板意图和答复、子流程新建与升级、备用模型只切一次、兼容复核、派发后不重试、回执错误不进入下一步 |
 | [来源版本](../backend/tests/agent_sources.py) | 模拟旧版遗漏配置的主图。只读和取消不写入，确认补入后来源修订与用户布局不变 |
 | [质量发布与候选](../backend/tests/quality_tool_policy.py)，随 `quality_tool_evidence.py` 运行 | 变更或清除工具策略后，保留未变的主模型，按新策略重跑模型。无权访问任一主备模型时不能读取对应记录或引入新依赖 |
-| [质量回放](../backend/tests/quality_guard_replay.py)，随 `quality_tool_evidence.py` 运行 | 同时检查基线和候选。已拦截的正文和错误回执不能写进新决策。未授权回放的原工具只收到原始业务请求 |
+| [质量回放](../backend/tests/quality_guard_replay.py)，随 `quality_tool_evidence.py` 和 `mysql_quality.py tool_guard` 运行 | 自动模式选中「参数错误」时，已发布 Agent、基线和候选均须在派发前切换。已拦截的正文和错误回执不能写进新决策。未授权回放的原工具只收到原始业务请求 |
 
 用 `python3 -B helm/backend/tests/quality_acceptance.py --suite tool_evidence` 单独执行上述质量回归。按[工作流操作说明](user-guide.md#要求实际调用或按工具回执核对答复)手动验收时，至少检查以下几类相反结果。
 
@@ -137,5 +154,5 @@ python3 -B helm/backend/tests/phase1_upgrade.py --mysql --baseline /path/to/lega
 [工具兼容组件](../backend/src/main/java/dev/toolcall/compat/ToolCallStream.java)以独立仓库的固定源码快照纳入构建。锁文件记录 Maven 坐标与逐文件摘要，正式构建不依赖未发布的自定义制品或相邻目录。不要在快照里另改一份解析逻辑。
 
 - 核对快照执行 `python3 -B helm/deploy/toolcall-source.py`。
-- 升级时先在独立仓库 `tool-call-compat` 运行 `mvn verify` 和 `python3 scripts/check_regression.py`，再回到 Helm 仓执行 `python3 -B helm/deploy/toolcall-source.py --sync /path/to/tool-call-compat`。核对差异、锁文件和镜像白名单，再构建项目执行回归。
+- 升级时先在独立仓库 `tool-call-compat` 运行 `mvn verify` 和 `python3 scripts/check_regression.py --all`，再回到 Helm 仓执行 `python3 -B helm/deploy/toolcall-source.py --sync /path/to/tool-call-compat`。核对差异、锁文件和镜像白名单，再构建项目执行回归。
 - [Helm 模型适配器](../backend/src/main/java/local/modelui/ModelToolAdapter.java)负责选择协议与错误映射。[MCP 执行器](../backend/src/main/java/local/modelui/McpExecution.java)在任何业务请求派发前校验整批调用。没有必要用真实写操作来测试恢复逻辑。

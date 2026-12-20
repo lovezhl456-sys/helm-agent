@@ -252,6 +252,8 @@ if __name__ == "__main__":
     if args.browser:
         with instance() as runtime:
             browser(runtime)
+        from tool_dispatch.browser_fixture import run as verify_dispatch
+        verify_dispatch()
     else:
         with instance() as runtime:
             local(runtime)

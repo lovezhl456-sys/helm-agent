@@ -59,10 +59,13 @@
     TOOL_MARKUP:"发现工具标记", TOOL_JSON:"发现工具 JSON",
     NAMED_CALL:"发现函数调用", PARTIAL_MARKUP:"检测到未完整的工具标记"
   };
+  const triggers={missingCall:"未按要求调用工具",invalidArguments:"原生调用参数不合规",
+    unavailable:"模型限流、暂时不可用或传输失败"};
   function guardLabel(event){
     if(event?.kind!=="model.continued"||event.data?.reason!=="guardFallback")return "";
-    const {from,to,blockedReason}=event.data;
-    const reason=Object.hasOwn(guardReasons,blockedReason)?guardReasons[blockedReason]:blockedReason;
+    const {from,to,blockedReason,trigger,errorCode}=event.data;
+    const reason=Object.hasOwn(triggers,trigger)?[triggers[trigger],errorCode].filter(Boolean).join(" · "):
+      Object.hasOwn(guardReasons,blockedReason)?guardReasons[blockedReason]:blockedReason;
     return [from+" → "+to,reason].filter(Boolean).join(" · ");
   }
   function guardFallback(events){
@@ -70,7 +73,9 @@
     if(!event)return null;
     const section=node("section",null,"model-recovery");
     section.setAttribute("aria-label","备用模型切换");
-    section.append(node("strong","严格模式已阻断正文，尝试切换备用模型"),node("span",guardLabel(event)));
+    const extra=Object.hasOwn(triggers,event.data.trigger);
+    section.append(node("strong",extra?"已触发额外条件，尝试切换备用模型":"严格模式已阻断正文，尝试切换备用模型"),
+      node("span",guardLabel(event)));
     return section;
   }
   // 摘要只展示执行证据，原始工具调用记录仍可按需展开查看。
@@ -79,16 +84,39 @@
     MCP_RECEIPT_INVALID:"回执字段或业务状态不符合要求",MCP_RECEIPT_MISMATCH:"答复全文与回执值不一致",
     MCP_SCHEMA_UNSUPPORTED:"工具参数结构不受支持",MCP_HTTP:"工具服务返回 HTTP 错误",
     MCP_TOOL_ERROR:"工具返回执行错误",MCP_TRANSPORT:"未能确认工具服务响应",
-    MCP_ARGUMENTS:"工具参数不符合要求",MODEL_TOOL_PROTOCOL:"工具调用信息不完整或存在冲突"
+    MCP_ARGUMENTS:"工具参数不符合要求",MODEL_TOOL_PROTOCOL:"工具调用信息不完整或存在冲突",
+    MCP_SOURCE_MISSING:"参数来源缺失或不可用",MCP_SOURCE_MISMATCH:"参数与指定来源不一致",
+    MCP_OBJECTS_MISMATCH:"调用对象与清单不一致",MCP_AUTHORIZATION:"当前没有匹配的工具权限",
+    MCP_REPLY_CONFLICT:"最终答复与已核对的回执冲突",
+    MCP_OPERATION_CONFIRMED:"原操作已记录，本次未重复派发",MCP_OPERATION_PENDING:"原操作正在执行或查证",
+    MCP_OPERATION_CONFLICT:"相同业务键对应不同参数",MCP_OPERATION_UNKNOWN:"原操作结果未知，请核对业务记录",
+    MCP_OPERATION_DUPLICATE:"同批存在重复业务键",MCP_OPERATION_KEY:"业务键格式无效",
+    MCP_OPERATION_STATUS:"只读工具或查证参数不符合要求"
   };
+  const operationLabels={confirmed:"原操作已有工具回执，请按回执核对业务结果",
+    verified:"已通过只读查询确认原操作达到指定状态",pending:"原操作正在执行或查证",
+    conflict:"相同业务键对应不同参数",unknown:"原操作结果仍待核对",checking:"正在只读查证原操作"};
+  function operationLabel(event){
+    if(event?.kind!=="mcp.operation"||!Object.hasOwn(operationLabels,event.data?.state))return "";
+    const {position,batchSize,state}=event.data;
+    const part=Number.isInteger(position)&&Number.isInteger(batchSize)&&position>0&&position<=batchSize&&batchSize>1?
+      "第 "+position+"/"+batchSize+" 笔 · ":"";
+    return part+operationLabels[state];
+  }
   function toolPolicy(detail){
     const mode=detail?.toolPolicy;
-    if(mode!=="required"&&mode!=="receipt")return null;
+    if(mode!=="required"&&mode!=="receipt"){
+      if(detail?.node?.error?.code!=="MCP_REPLY_CONFLICT")return null;
+      return node("section","最终答复与业务回执冲突，已停止输出。","model-recovery");
+    }
     const section=node("section",null,"model-recovery");
     section.setAttribute("aria-label","工具执行要求");
     const count=mode==="receipt"?1:detail.toolBatchSize;
     const title=mode==="receipt"?"校验业务回执":"必须调用工具"+(count?" · 固定一批 "+count+" 次":"");
     section.append(node("strong",title));
+    const rules=[detail.matchCount&&"核对 "+detail.matchCount+" 项参数",detail.hasObjects&&"核对批量对象",
+      detail.hasAuthorization&&"动态授权",detail.hasOperation&&"按业务键去重",detail.lockReply&&"锁定最终答复"].filter(Boolean);
+    if(rules.length)section.append(node("span",rules.join(" · ")));
     const events=detail.toolEvents||[],status=detail.node;
     // started 在握手前写入。只有实际拿到工具回执才能据此确认派发。
     const started=events.filter(e=>e.kind==="mcp.started").length;
@@ -100,7 +128,9 @@
     if(before)section.append(node("span",before+" 次在建立连接时失败，工具请求未派发。"));
     if(unknown)section.append(node("span",unknown+" 次执行结果待核对。"));
     const code=status?.error?.code;
-    if(Object.hasOwn(toolErrors,code))section.append(node("span",toolErrors[code]+" · "+code));
+    const check=events.findLast(operationLabel);
+    if(check)section.append(node("span",operationLabel(check)+"，未重复派发"+(code?" · "+code:"。")));
+    else if(Object.hasOwn(toolErrors,code))section.append(node("span",toolErrors[code]+" · "+code));
     if(status?.state==="failed"||status?.state==="cancelled"){
       section.dataset.outcome="failed";
       if(unknown) section.append(node("span","工具可能已经执行，重试前请核对业务结果。"));
@@ -113,7 +143,8 @@
     return section;
   }
   function visibleCall(detail){
-    if(!detail.toolPolicy||detail.node?.state==="succeeded"&&!detail.node.degraded&&!detail.node.error)
+    if(detail.node?.error?.code!=="MCP_REPLY_CONFLICT"&&
+       (!detail.toolPolicy||detail.node?.state==="succeeded"&&!detail.node.degraded&&!detail.node.error))
       return detail.modelCall;
     return {...detail.modelCall,responseText:null};
   }
@@ -157,5 +188,5 @@
     section.hidden=!section.childElementCount;
     return section;
   }
-  window.ModelEvidence={summary,stringify,recovery,isRecoveryNote,guardLabel,guardFallback,toolPolicy,visibleCall};
+  window.ModelEvidence={summary,stringify,recovery,isRecoveryNote,guardLabel,guardFallback,operationLabel,toolPolicy,visibleCall};
 })();

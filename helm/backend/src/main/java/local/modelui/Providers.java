@@ -27,7 +27,7 @@ public final class Providers {
         for(JsonNode n:graph.path("nodes")){
             hasLlm |= n.path("type").asText().equals("llm");
             hasTools |= n.path("config").path("mcpTools").isArray() && !n.path("config").path("mcpTools").isEmpty();
-            requiresTool |= n.path("config").has("toolPolicy");
+            requiresTool |= n.path("config").has("toolPolicy") || "strict".equals(n.at("/config/toolCallMode").asText());
         }
         ObjectNode binding=null;
         if(hasLlm)try{binding=ProvidersConfig.load(db.dir).profile(graph);}catch(ApiError unconfigured){
@@ -43,25 +43,48 @@ public final class Providers {
     }
 
     public record Prepared(String provider,String model,ObjectNode body,ObjectNode rendered,
-                           ProvidersConfig.Model binding,List<McpRegistry.Tool> tools,boolean strict,
-                           JsonNode toolPolicy, Supplier<Prepared> backup) {
+                           ProvidersConfig.Model binding,McpInputs inputs,JsonNode frozen,Supplier<Prepared> backup) {
         String id() { return provider + "/" + model; }
-        boolean canSwitch(int round, boolean noToolsSent, ApiError error) {
-            return strict && round == 1 && noToolsSent && backup != null
-                    && error != null && "MODEL_TOOL_BLOCKED".equals(error.code);
+        boolean strict() { return "strict".equals(frozen.path("toolCallMode").asText()); }
+        boolean examples() { return frozen.path("allowFencedExamples").asBoolean() && tools().isEmpty(); }
+        List<McpRegistry.Tool> tools() { return inputs.tools; }
+        JsonNode toolPolicy() { return frozen.path("toolPolicy"); }
+        boolean hasTrigger(String trigger) {
+            for (var option:frozen.path("backupTriggers"))
+                if (trigger.equals(option.textValue())) return true;
+            return false;
+        }
+        String switchTrigger(int round,boolean noToolsSent,ApiError error) {
+            if (!strict() || round!=1 || !noToolsSent || backup==null || error==null) return null;
+            if ("MODEL_TOOL_BLOCKED".equals(error.code)) return "blockedText";
+            String trigger=switch (error.code) {
+                case "MCP_CALL_REQUIRED" -> "missingCall";
+                case "MCP_ARGUMENTS" -> "invalidArguments";
+                case "MODEL_RATE_LIMITED" -> "unavailable";
+                case "MODEL_OUTCOME_UNKNOWN" -> error.data().path("transportFailure").asBoolean()
+                        || error.data().path("upstreamStatus").asInt()>=500 ? "unavailable" : null;
+                default -> null;
+            };
+            return trigger!=null && hasTrigger(trigger) ? trigger : null;
         }
         boolean canReview(int round) {
-            return round == 1 && !strict && binding.verifyTextTools;
+            return round == 1 && !strict() && binding.verifyTextTools;
         }
     }
-    public record Outcome(String text,ObjectNode receipt,ApiError error,Prepared actual){}
+    public record Outcome(String text,ObjectNode receipt,ApiError error,Prepared actual,String primaryError){}
+
+    List<McpRegistry.Tool> selectedTools(JsonNode node,JsonNode profile) {
+        var tools=mcp.selected(node,profile);
+        var policy=profile.path("nodes").path(node.path("id").asText()).path("toolPolicy");
+        McpOperations.validate(policy,tools);
+        return tools;
+    }
 
     public Prepared prepare(ObjectNode node,ObjectNode context,JsonNode profile){
         ProvidersConfig.Model cfg=ProvidersConfig.load(db.dir).resolve(node,profile);
-        List<McpRegistry.Tool> tools=mcp.selected(node,profile);
         var frozen = profile.path("nodes").path(node.path("id").asText());
         boolean strict = "strict".equals(frozen.path("toolCallMode").asText());
-        JsonNode toolPolicy = frozen.path("toolPolicy");
+        var inputs=new McpInputs(frozen.path("toolPolicy"),context,selectedTools(node,profile));
         Supplier<Prepared> backup = null;
         if (strict && frozen.has("backup")) {
             backup = () -> {
@@ -71,14 +94,15 @@ public final class Providers {
                 var options = (ObjectNode) copy.path("config");
                 options.put("modelId", frozen.path("backup").path("id").asText());
                 options.remove(List.of("reasoningEffort", "fastMode"));
-                return prepareForModel(copy, context, alternate, tools, true, toolPolicy, null);
+                return prepareForModel(copy, context, alternate, inputs, frozen, null);
             };
         }
-        return prepareForModel(node, context, cfg, tools, strict, toolPolicy, backup);
+        return prepareForModel(node, context, cfg, inputs, frozen, backup);
     }
 
     private Prepared prepareForModel(ObjectNode node, ObjectNode context, ProvidersConfig.Model cfg,
-                                     List<McpRegistry.Tool> tools, boolean strict, JsonNode toolPolicy, Supplier<Prepared> backup) {
+                                     McpInputs inputs, JsonNode frozen, Supplier<Prepared> backup) {
+        var tools=inputs.tools;
         ProvidersModel.Request req=ProvidersModel.prepare(node,context,cfg);
         if(!tools.isEmpty()){
             ArrayNode definitions=J.arr();
@@ -92,7 +116,7 @@ public final class Providers {
             if(!body.has("input"))body.set("stream_options",J.obj("include_usage",true));
             GraphOps.recordLimit(body);
         }
-        return new Prepared(cfg.provider,cfg.name,body,req.rendered(),cfg,tools,strict,toolPolicy,backup);
+        return new Prepared(cfg.provider,cfg.name,body,req.rendered(),cfg,inputs,frozen,backup);
     }
 
     public Outcome invoke(Prepared prepared,String runId,ObjectNode node,BooleanSupplier cancelled) {

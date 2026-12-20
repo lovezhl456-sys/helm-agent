@@ -15,6 +15,7 @@ final class QualityVersionDiff {
         Map.entry("flows","业务流程"),Map.entry("preprocessors","预处理流程"),Map.entry("contentTags","内容标签"),
         Map.entry("modelId","模型"),Map.entry("reasoningEffort","推理强度"),Map.entry("fastMode","Fast 模式"),
         Map.entry("backupModelId","备用模型"),Map.entry("toolCallMode","工具调用模式"),Map.entry("toolPolicy","工具执行要求"),
+        Map.entry("backupTriggers","额外切换条件"),Map.entry("allowFencedExamples","技术代码示例"),
         Map.entry("instruction","系统提示词"),Map.entry("template","提示模板"),Map.entry("format","输出格式"),
         Map.entry("apiRevision","接口修订"),Map.entry("apiId","接口"),Map.entry("functionVersion","函数版本"),
         Map.entry("functionId","函数"),Map.entry("libraryId","知识库"),Map.entry("mcpTools","工具"),
@@ -64,6 +65,11 @@ final class QualityVersionDiff {
                     default -> "自动";
                 };
                 parts.add(label(key)+" "+policy);
+                if(value.has("match"))parts.add("参数来源 "+value.path("match").size()+" 项");
+                if(value.has("objects"))parts.add("核对批量对象");
+                if(value.has("authorization"))parts.add("动态授权");
+                if(value.has("operation"))parts.add(value.path("operation").has("status")?"业务防重与查证":"业务防重");
+                if(value.has("lockReply"))parts.add("锁定最终答复");
             }else if(!FIELDS.containsKey(key)||Set.of("bindings","onError","condition","outputSchema").contains(key)){
                 parts.add(label(key)+" "+(value.isMissingNode()?"—":"已设定 "+shortId(J.hash(value))));
             }else parts.add(label(key)+" "+describe(value));

@@ -1,0 +1,57 @@
+.guard-options {
+  margin:12px 0;
+  padding:10px;
+  background:var(--soft);
+  border:1px solid var(--hair);
+  border-radius:8px;
+  font-size:12px;
+}
+.guard-options summary {cursor:pointer;font-weight:600}
+.guard-options summary::marker {color:var(--accent)}
+.guard-options .rule-toggle {margin:10px 0}
+.guard-options .field-help {display:block;font-size:12px;line-height:1.6}
+.rule-toggle {display:flex;align-items:flex-start;gap:8px;cursor:pointer;line-height:1.5}
+.rule-toggle input {width:16px;height:16px;min-height:0;margin:2px 0 0;flex:none;accent-color:var(--accent)}
+#llm-tool-rules {margin-top:6px}
+.tool-rules {width:min(710px,94vw);max-height:none;overflow:hidden;color:var(--ink)}
+.tool-rules form {display:grid;grid-template-rows:auto minmax(0,1fr) auto;max-height:90dvh;min-width:0}
+.tool-rules header,.tool-rules footer {display:flex;gap:10px;align-items:center;padding:14px 20px}
+.tool-rules header {border-bottom:1px solid var(--line)}
+.tool-rules header h2 {margin:0;font-size:17px}
+.tool-rules header .square {margin-left:auto;font-size:20px}
+.tool-rules .rule-mode {color:var(--accent);background:var(--accent-tint);padding:4px 8px;border-radius:5px;font-size:12px;font-weight:550}
+.rule-body {min-width:0;overflow:auto;overscroll-behavior:contain;padding:4px 22px;scroll-padding-block:16px}
+.rule-section {padding:16px 0;min-width:0}
+.rule-section+.rule-section {border-top:1px solid var(--hair)}
+.tool-rules .rule-toggle {font-size:14px;font-weight:600}
+.tool-rules .field-help {color:var(--sub);font-size:13px;margin:4px 0 0 24px;line-height:1.6}
+.tool-rules fieldset {margin:12px 0 0 24px;padding:0;border:none;min-width:0}
+.tool-rules .rule-section .rule-section {background:var(--soft);border-radius:8px;padding:12px;margin-top:12px}
+.rule-section .rule-section .rule-toggle {font-size:13px}
+.rule-pair {display:grid;gap:12px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end}
+.rule-pair+.rule-pair,.rule-pair+.rule-field {margin-top:12px}
+.rule-list .rule-pair {grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}
+.rule-list .rule-pair:has(.rule-tools) {align-items:start}
+.rule-list .rule-pair:has(.rule-tools) button {margin-top:22px}
+.rule-field,.rule-tools {display:grid;gap:6px;color:var(--sub);font-size:12px;min-width:0}
+.rule-field input,.rule-field select {
+  font:13px var(--mono);
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:6px;
+  color:var(--ink);
+  padding:8px;
+  min-width:0;
+  width:100%;
+  height:36px;
+}
+.rule-field select {font-family:inherit;text-overflow:ellipsis}
+.tool-rules .rule-tools .rule-toggle {font-size:13px;font-weight:450;color:var(--ink);overflow-wrap:anywhere}
+.rule-field+.rule-list {margin-top:12px}
+.rule-add,.rule-remove {padding:5px 7px;font-size:13px;min-height:36px;color:var(--accent)}
+.rule-remove {color:var(--error)}
+.rule-add {margin-top:6px;padding-left:0}
+.tool-rules footer {border-top:1px solid var(--line);background:var(--soft)}
+.tool-rules footer button {flex:none}
+.rule-error {margin-right:auto;color:var(--error);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.tool-rules [hidden] {display:none}

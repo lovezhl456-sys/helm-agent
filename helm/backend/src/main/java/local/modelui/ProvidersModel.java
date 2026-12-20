@@ -91,11 +91,11 @@ final class ProvidersModel {
     }
 
     Reply call(ProvidersConfig.Model model,ObjectNode body,String format,BooleanSupplier cancelled) {
-        return call(model,body,format,cancelled,false,false);
+        return call(model,body,format,cancelled,false,false,false);
     }
 
     Reply call(ProvidersConfig.Model model,ObjectNode body,String format,BooleanSupplier cancelled,
-               boolean strict,boolean toolPolicy) {
+               boolean strict,boolean toolPolicy,boolean examples) {
         ObjectNode receipt=emptyReceipt();
         try {
             boolean responses=OpenAiResponses.enabled(model,body);
@@ -115,7 +115,7 @@ final class ProvidersModel {
                     }
                     if(strict || body.has("tools")){
                         var value=ModelToolAdapter.read(input,ProvidersHttp.header(headers,"Content-Type"),
-                                body,responses,receipt,strict,toolPolicy);
+                                body,responses,receipt,strict,toolPolicy,examples);
                         return parse(responses?OpenAiResponses.adapt(value,receipt):value,format,true,receipt);
                     }
                     byte[] bytes=input.readNBytes(1024*1024+1);
@@ -127,7 +127,8 @@ final class ProvidersModel {
                 });
         }catch(CancellationException aborted){throw aborted;}
         catch(ApiError error){return new Reply(receipt,null,null,error);}
-        catch(IOException | IllegalArgumentException error){return new Reply(receipt,null,null,unknown());}
+        catch(IOException error){return new Reply(receipt,null,null,unknown().detail("transportFailure",J.tree(true)));}
+        catch(IllegalArgumentException error){return new Reply(receipt,null,null,unknown());}
     }
     static void metadata(JsonNode value,ObjectNode receipt){
         receipt.put("returnedModel",value.path("model").textValue());

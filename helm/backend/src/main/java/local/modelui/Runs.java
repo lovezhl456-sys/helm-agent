@@ -318,7 +318,7 @@ final class Runs {
             if (decision != null) result.set("routing", decoded(decision, "payload_json"));
             var config = definition.path("config");
             if (config.has("origin")) result.set("origin", config.get("origin"));
-            if (config.has("mcpTools") || config.has("backupModelId")) {
+            if (config.has("mcpTools") || config.has("backupModelId") || config.has("allowFencedExamples")) {
                 result.set("toolEvents", toolEvents(c, run, node));
                 var binding = decoded(header, "model_profile_json").path("nodes").path(node);
                 McpToolPolicy.describe(binding, result);

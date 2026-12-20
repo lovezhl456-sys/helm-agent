@@ -294,6 +294,8 @@ final class ProvidersConfig {
             if ("strict".equals(cfg.path("toolCallMode").asText())) {
                 primary.put("toolCallMode", "strict");
                 if (cfg.has("backupModelId")) primary.set("backup", binding(cfg.path("backupModelId").asText()));
+                if (cfg.has("backupTriggers")) primary.set("backupTriggers",cfg.get("backupTriggers").deepCopy());
+                if (cfg.has("allowFencedExamples")) primary.put("allowFencedExamples",true);
             }
             if (cfg.has("toolPolicy")) primary.set("toolPolicy", cfg.get("toolPolicy").deepCopy());
             nodes.set(n.path("id").asText(), primary);

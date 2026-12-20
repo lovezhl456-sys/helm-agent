@@ -804,11 +804,12 @@
       if(graph.workflowType!=="general"){
         const toolsBox=el("div","mcp-node-tools");
         body.append(toolsBox);
-        ModelAuthoring.nodeTools(toolsBox,node.config.mcpTools||[],refs=>mutate(draft=>{
+        const servers=ModelAuthoring.nodeTools(toolsBox,node.config.mcpTools||[],refs=>mutate(draft=>{
           const config=draft.nodes.find(n=>n.id===node.id).config;
           if(refs.length)config.mcpTools=refs;else delete config.mcpTools;
-        }));
-        drawToolPolicy(toolsBox,node);
+          if(!refs.length)removeTrigger(config,"invalidArguments");
+        }),node.config.toolPolicy?.operation?.status?.tool);
+        drawToolPolicy(toolsBox,node,servers);
       }
       settings.id="model-settings";body.append(settings);drawModelSettings(settings,node);
     }
@@ -972,10 +973,15 @@
     return ["queued","submitting","loading","running","waiting"].includes(session?.state);
   }
   function errorText(e) {return e ? (e.code ? e.code + " · " : "") + e.message : "";}
-  function drawToolPolicy(box,node){
+  function removeTrigger(cfg,key){
+    if(!cfg.backupTriggers)return;
+    cfg.backupTriggers=cfg.backupTriggers.filter(k=>k!==key);
+    if(!cfg.backupTriggers.length)delete cfg.backupTriggers;
+  }
+  function drawToolPolicy(box,node,servers){
     const cfg=node.config,count=cfg.mcpTools?.length||0,policy=cfg.toolPolicy;
     if(cfg.agentRole==="answer"&&!cfg.origin)
-      box.append(el("p","field-help","生成主图时，答复节点使用 Agent 绑定的工具。若 Agent 指定了主模型，优先使用该模型。请核对备用模型和工具执行要求。"));
+      box.append(el("p","field-help","生成主图时，答复节点使用 Agent 绑定的工具。使用状态查证时，Agent 也要绑定业务工具和只读查询。若 Agent 指定了主模型，优先使用该模型。"));
     if(!count){
       box.append(el("p","field-help","绑定工具后可要求实际调用，或校验业务回执。"));
       return;
@@ -983,32 +989,48 @@
     const mode=selectControl([["auto","自动"],["required","必须调用工具"],["receipt","校验业务回执"]]);
     mode.id="llm-tool-policy";
     mode.value=policy?.mode||"auto";
-    const eligible=count===1&&cfg.format==="plain";
+    const query=policy?.operation?.status?.tool;
+    const eligible=count===(query?2:1)&&cfg.format==="plain"&&!policy?.objects;
     mode.options[2].disabled=!eligible;
     const guide={
       auto:"由模型决定是否调用工具。",
       required:"直接答复或只在正文中写出调用都不能通过。",
       receipt:"须调用一次工具，答复全文须与回执值一致。"
     };
-    const hint=eligible?"":"校验业务回执须只绑定一个工具，并选择简短答复。";
+    const hint=eligible?"":policy?.objects?"启用回执前请关闭批量对象核对。":"校验业务回执须只绑定一个业务工具，并选择简短答复。";
     box.append(formField("工具执行要求",mode,guide[mode.value]+hint));
-    function savePolicy(next,focus=mode.id){
+    function savePolicy(next,focus=mode.id,refs){
       const scroll=body.scrollTop;
-      if(mutate(draft=>{
+      const ok=mutate(draft=>{
         const config=draft.nodes.find(n=>n.id===node.id).config;
+        if(refs)config.mcpTools=refs;
         if(next)config.toolPolicy=next;
-        else delete config.toolPolicy;
-      })){
+        else{
+          delete config.toolPolicy;
+          if(query)config.mcpTools=config.mcpTools.filter(t=>t!==query);
+          removeTrigger(config,"missingCall");
+        }
+      });
+      if(ok){
         body.scrollTop=scroll;
-        document.getElementById(focus)?.focus();
+        const target=document.getElementById(focus);
+        if(refs)requestAnimationFrame(()=>target?.focus());else target?.focus();
       }
+      return ok;
     }
     const edit=()=>ModelAuthoring.receipt(cfg,savePolicy);
     mode.onchange=()=>{
       const selected=mode.value;
       mode.value=policy?.mode||"auto";
-      if(selected==="receipt")edit();
-      else savePolicy(selected==="auto"?null:{mode:selected});
+      if(selected==="receipt")return edit();
+      if(selected==="auto"){
+        if(policy&&ToolRules.summary(policy)&&!confirm("切回自动将清除当前节点的执行规则"+(query?"，并解除专用状态查询绑定":"")+"。确认切换？"))return;
+        savePolicy(null);return;
+      }
+      if(policy?.lockReply&&!confirm("切换后将不再按业务回执锁定本轮答复。确认切换？"))return;
+      const next={mode:selected};
+      for(const key of ["match","authorization","operation"])if(policy?.[key])next[key]=policy[key];
+      savePolicy(next);
     };
     if(policy?.mode==="required"){
       const options=[["","不限批次 · 至少一次"]];
@@ -1016,9 +1038,19 @@
       const batch=selectControl(options);
       batch.id="llm-tool-batch-size";
       batch.value=String(policy.batchSize??"");
-      batch.onchange=()=>savePolicy(batch.value?{mode:"required",batchSize:Number(batch.value)}:{mode:"required"},batch.id);
+      batch.onchange=()=>{
+        const next={...policy};
+        if(batch.value)next.batchSize=Number(batch.value);else delete next.batchSize;
+        if(!savePolicy(next,batch.id))batch.value=String(policy.batchSize??"");
+      };
+      if(policy.operation&&!policy.objects){
+        batch.options[0].textContent="按业务键 · 一次调用";
+        for(const opt of batch.options)if(Number(opt.value)>1)opt.disabled=true;
+      }else if(policy.objects)batch.options[0].textContent="按对象清单 · 固定一批";
       box.append(formField("调用批次",batch,policy.batchSize
         ?"模型须一次提交 "+policy.batchSize+" 次工具调用。数量不符或再次提交时，整批不派发。已执行的调用不会撤回。"
+        :policy.objects?"按清单逐项核对，不允许重复、遗漏或多出的对象。"
+        :policy.operation?"按业务键去重，只允许一次调用。"
         :"至少成功调用一次工具。需要精确控制调用次数时，选择固定一批。"));
     }
     if(policy?.mode==="receipt"){
@@ -1026,7 +1058,18 @@
       summary.append(el("code","",policy.valuePath));
       box.append(summary,btn("编辑回执规则","outline",edit));
     }
-    if(policy)box.append(el("p","field-help","后端会校验工具参数。不支持的参数结构会阻止运行。执行或校验失败时停止，不使用替代答复。"));
+    if(policy){
+      const summary=ToolRules.summary(policy);
+      const rules=btn(summary?"编辑执行规则":"添加执行规则","outline",async()=>{
+        const available=await servers;
+        if(rules.isConnected&&!readOnly()&&!document.getElementById("tool-rules"))
+          ToolRules.edit(graph,node,available,(next,refs)=>savePolicy(next,rules.id,refs));
+      });
+      rules.id="llm-tool-rules";
+      const guide=policy.mode==="receipt"?"可锁定最终答复，也可核对来源、限制工具权限或防止重复执行。":"可核对来源及批量对象、限制工具权限或防止重复执行。";
+      box.append(rules,el("p","field-help",summary||guide));
+      box.append(el("p","field-help","后端校验工具参数。执行要求未满足时停止，不使用替代答复。"));
+    }
   }
   function drawModelSettings(box,node){
     box.replaceChildren();
@@ -1036,7 +1079,10 @@
     const changes=action=>{
       const active=box.contains(document.activeElement)?document.activeElement.id:null;
       const scroll=body.scrollTop;
+      const open=box.querySelector(".guard-options")?.open;
       if(!mutate(draft=>action(draft.nodes.find(n=>n.id===node.id).config)))return;
+      const options=document.querySelector("#model-settings .guard-options");
+      if(open&&options)options.open=true;
       body.scrollTop=scroll;
       if(active)document.getElementById(active)?.focus();
     };
@@ -1055,6 +1101,7 @@
       const nextId=model.value||defaultModel;
       if(c.backupModelId&&c.backupModelId===nextId){
         delete c.backupModelId;
+        delete c.backupTriggers;
         notify("所选执行模型与备用模型相同，已关闭备用。");
       }
       const next=modelProfiles.find(m=>m.id===nextId);
@@ -1079,7 +1126,9 @@
     mode.id="llm-tool-call-mode";mode.value=cfg.toolCallMode||"compat";
     mode.onchange=()=>changes(c=>{
       c.toolCallMode=mode.value;
-      if(mode.value==="compat")delete c.backupModelId;
+      if(mode.value==="compat"){
+        delete c.backupModelId;delete c.backupTriggers;delete c.allowFencedExamples;
+      }
     });
     const strict=mode.value==="strict";
     box.append(formField("工具调用模式",mode,strict
@@ -1097,15 +1146,16 @@
       backup.value=cfg.backupModelId||"";
       backup.onchange=()=>changes(c=>{
         if(backup.value)c.backupModelId=backup.value;
-        else delete c.backupModelId;
+        else {delete c.backupModelId;delete c.backupTriggers;}
       });
       box.append(formField("备用模型",backup,
-        "仅首轮被阻断且未派发工具时切换一次。备用模型使用默认推理设置，可能额外计费。"));
+        "默认仅首轮正文被拦截且未派发工具时切换一次。备用模型使用默认推理设置，可能额外计费。"));
       if(stale)box.append(el("p","error-box",cfg.backupModelId===current
         ?"备用模型与执行模型相同，请重新选择或关闭备用。"
         :"备用模型不可用，请重新选择或关闭备用。"));
       else if(modelProfiles.length&&available.length===1)
         box.append(el("p","field-help","当前没有其他已配置的模型。"));
+      ToolRules.strictOptions(box,cfg,changes);
     }
     if(!modelProfiles.length)box.append(el("p","field-help",healthNote||"正在读取服务端模型目录。"));
   }
@@ -1838,6 +1888,7 @@
       const next={kind:"node",id:ids.values().next().value};
       if(mutate(g=>{
         const copies=g.nodes.filter(n=>ids.has(n.id)).map(n=>({...structuredClone(n),id:ids.get(n.id),name:n.name+" 副本",x:n.x+32,y:n.y+48}));
+        for(const copy of copies)if(copy.config.toolPolicy)ToolRules.remap(copy.config.toolPolicy,ids);
         const links = g.edges
           .filter(edge => ids.has(edge.from) && ids.has(edge.to))
           .map(edge => ({

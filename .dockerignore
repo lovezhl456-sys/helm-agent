@@ -3,6 +3,8 @@
 !helm/frontend/*.html
 !helm/frontend/*.js
 !helm/frontend/*.css
+!helm/frontend/tool-rules/*.js
+!helm/frontend/tool-rules/*.css
 !helm/frontend/wire-licenses/*.txt
 !helm/frontend/examples/orders/A1024.json
 !helm/backend/pom.xml

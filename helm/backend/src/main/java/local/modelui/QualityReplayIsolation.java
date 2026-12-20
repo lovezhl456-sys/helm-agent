@@ -68,13 +68,14 @@ final class QualityReplayIsolation {
                 found=true;
             }
             if(!found)throw unsafe();
-        } else if(!"read".equals(config.path("access").asText()))
+        } else if(policy.protectsWrites() || !"read".equals(config.path("access").asText()))
+            // 有业务键的写入绝不重发到原服务，即使旧回放策略曾把该工具标为只读。
             return simulate("mcp",id,values,tool.definition());
         ctx.check();
         try(var session=McpSession.open(dest,q.providers.http,ctx::cancelled)){
             evidence.put("actualServerId",dest.id).put("actualRevision",dest.revision);
             evidence.put("invoked",true).put("sandbox",!sandbox.isEmpty());
-            var out=session.send("tools/call",J.obj("name",name,"arguments",values),true);
+            var out=session.send("tools/call",J.obj("name",name,"arguments",values),true,policy.uniqueReceipt());
             GraphOps.recordLimit(out);
             return source(sandbox.isEmpty()?"executed":"sandbox",out);
         }

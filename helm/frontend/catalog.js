@@ -225,21 +225,97 @@
     if (new TextEncoder().encode(text).length>65536) throw Error("替代输出最多 64 KiB。");
     return {mode:"value",value:structuredClone(value)};
   }
+  // 画布导入和表单保存共用这组检查。只接受明确声明的字段，避免下次保存时丢失约束。
+  const policyRecord=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
+  function checkToolRules(policy,tools){
+    const invalid=(field,message)=>{throw Object.assign(Error(message),{field});};
+    const shape=(value,keys,field)=>{
+      if(!policyRecord(value)||Object.keys(value).some(k=>!keys.includes(k)))
+        invalid(field,"请检查规则中的字段，含有未识别的设置。");
+    };
+    const pointer=(value,field,structured=false)=>{
+      if(typeof value!=="string"||value.length>256||!value.startsWith(structured?"/structuredContent/":"/")||
+         value.endsWith("/")||value.includes("//")||/~(?![01])|[\u0000-\u001f\u007f-\u009f]/.test(value))
+        invalid(field,structured?"查询回执路径须指向 /structuredContent/ 下的字段。":"参数路径须是 / 开头的 JSON 指针，最多 256 个字符，不含空路径段。");
+    };
+    const source=(value,field)=>{
+      if(typeof value!=="string"||value.length>256||value.split(".").some(k=>!/^[-\p{L}\p{N}_]+$/u.test(k)||
+         ["__proto__","prototype","constructor"].includes(k))||value==="nodes"||value.startsWith("nodes.")&&value.split(".").length<3)
+        invalid(field,"请填写来源路径，例如 question、vars.amount 或 nodes.order.text，不需要双花括号。");
+    };
+    const text=value=>typeof value==="string"&&value.length>0&&value.length<=128&&value===value.trim();
+    if(Object.hasOwn(policy,"match")){
+      const matches=policy.match;
+      if(!policyRecord(matches)||!Object.keys(matches).length||Object.keys(matches).length>16)
+        invalid("match","参数核对需要 1 至 16 组参数和来源。");
+      Object.entries(matches).forEach(([key,value],i)=>{
+        pointer(key,"matchPath"+i);source(value,"matchSource"+i);
+      });
+    }
+    if(Object.hasOwn(policy,"objects")){
+      shape(policy.objects,["path","source"],"objects");
+      pointer(policy.objects.path,"objectPath");source(policy.objects.source,"objectSource");
+      if(Object.hasOwn(policy.match||{},policy.objects.path))
+        invalid("objectPath","逐项核对的参数不能同时用于固定值核对。");
+    }
+    if(Object.hasOwn(policy,"operation")){
+      const op=policy.operation;
+      shape(op,["keyPath","status"],"operation");pointer(op.keyPath,"keyPath");
+      if(!Object.hasOwn(policy.match||{},op.keyPath)&&op.keyPath!==policy.objects?.path)
+        invalid("keyPath","业务键须先绑定到参数来源或批量对象。");
+      if(policy.objects&&op.keyPath!==policy.objects.path)
+        invalid("keyPath","批量操作的业务键须使用逐项核对的对象编号。");
+      if(!policy.objects&&policy.batchSize>1)
+        invalid("keyPath","多笔操作请用批量对象中的不同业务键，或改为只调用一次。");
+      if(Object.hasOwn(op,"status")){
+        const status=op.status;
+        shape(status,["tool","argument","keyPath","statePath","success"],"status");
+        if(tools.length!==2||!tools.includes(status.tool)||tools[0].split("/")[0]!==tools[1].split("/")[0])
+          invalid("statusTool","仅可为一个业务工具绑定同一服务的另一项只读查询。");
+        if(typeof status.argument!=="string"||!/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(status.argument))
+          invalid("statusArgument","查询参数须以字母或下划线开头，限 64 位字母、数字和下划线。");
+        pointer(status.keyPath,"statusKeyPath",true);pointer(status.statePath,"statePath",true);
+        if(status.keyPath===status.statePath)invalid("statePath","业务键和业务状态须使用不同的回执字段。");
+        if(!text(status.success))invalid("success","请填写表示成功的状态，限 1 至 128 个字符，首尾不能有空白。");
+      }else if(tools.length!==1)invalid("operation","业务去重只允许一个业务工具。若另有状态查询，请指定只读查询工具。");
+    }
+    if(Object.hasOwn(policy,"authorization")){
+      const auth=policy.authorization;
+      shape(auth,["source","rules"],"authorization");source(auth.source,"authSource");
+      if(!Array.isArray(auth.rules)||!auth.rules.length||auth.rules.length>16)
+        invalid("authorization","动态授权需要 1 至 16 条规则。");
+      const values=new Set();
+      auth.rules.forEach((rule,i)=>{
+        shape(rule,["value","tools"],"authValue"+i);
+        if(!text(rule.value)||values.has(rule.value))
+          invalid("authValue"+i,"授权值须唯一，限 1 至 128 个字符，首尾不能有空白。");
+        values.add(rule.value);
+        if(!Array.isArray(rule.tools)||!rule.tools.length||new Set(rule.tools).size!==rule.tools.length||
+           rule.tools.some(t=>!tools.includes(t)||t===policy.operation?.status?.tool))
+          invalid("authValue"+i,"每个授权值至少允许一个已绑定的业务工具，不可重复选择或使用专用查询工具。");
+      });
+    }
+    if(Object.hasOwn(policy,"lockReply")&&policy.lockReply!==true)
+      invalid("lockReply","锁定答复只接受 true，未启用时请省略。");
+  }
   function normalizeToolPolicy(policy,config){
     if(!policy||typeof policy!=="object"||Array.isArray(policy)||!["auto","required","receipt"].includes(policy.mode))
       throw Error("工具执行要求无效。");
-    const keys=policy.mode==="receipt"?["mode","valuePath","statusPath","expectedStatus"]:
-      policy.mode==="required"?["mode","batchSize"]:["mode"];
+    const keys=["mode"];
+    if(policy.mode!=="auto")keys.push("match","authorization","operation");
+    if(policy.mode==="required")keys.push("objects","batchSize");
+    if(policy.mode==="receipt")keys.push("valuePath","statusPath","expectedStatus","lockReply");
     if(Object.keys(policy).some(k=>!keys.includes(k)))throw Error("工具执行要求中含有不适用的字段。");
     if(policy.mode==="auto")return;
     if(!config.mcpTools?.length)throw Error("必须保留至少一个 MCP 工具。要解除绑定，请先将工具执行要求改为自动。");
+    checkToolRules(policy,config.mcpTools);
     if(policy.mode==="required"){
-      if(!Object.hasOwn(policy,"batchSize"))return {mode:"required"};
       const size=policy.batchSize;
-      if(!Number.isInteger(size)||size<1||size>8)throw Error("固定批次的工具调用次数须为 1 至 8 的整数。");
-      return {mode:"required",batchSize:size};
+      if(Object.hasOwn(policy,"batchSize")&&(!Number.isInteger(size)||size<1||size>8))
+        throw Error("固定批次的工具调用次数须为 1 至 8 的整数。");
+      return structuredClone(policy);
     }
-    if(config.mcpTools.length!==1||config.format!=="plain")
+    if(config.mcpTools.length!==(policy.operation?.status?2:1)||config.format!=="plain")
       throw Error("校验业务回执须绑定一个工具并选择简短答复。请先更改工具执行要求。");
     const invalid=(field,message)=>{throw Object.assign(Error(message),{field});};
     for(const key of ["valuePath","statusPath"]){
@@ -259,7 +335,7 @@
       if(typeof expected!=="string"||!expected.length||expected.length>128||expected!==expected.trim())
         invalid("expectedStatus","期望状态须为 1 至 128 个字符，首尾不能有空白。");
     }
-    return {...policy};
+    return structuredClone(policy);
   }
   function makeNode(type, id, x, y, name, config = {}) {
     const fields=Object.fromEntries(types[type].fields.map(f => [f.key, config[f.key] ?? f.value]));
@@ -316,6 +392,20 @@
       if(type!=="llm")throw Error("只有大模型节点支持工具执行要求。");
       const policy=normalizeToolPolicy(config.toolPolicy,fields);
       if(policy)fields.toolPolicy=policy;
+    }
+    if(Object.hasOwn(config,"backupTriggers")){
+      const triggers=config.backupTriggers;
+      if(!fields.backupModelId||!Array.isArray(triggers)||!triggers.length||
+          new Set(triggers).size!==triggers.length||triggers.some(v=>!["missingCall","invalidArguments","unavailable"].includes(v)))
+        throw Error("请先配置备用模型，并检查额外切换条件是否有效、无重复。");
+      if(triggers.includes("missingCall")&&!fields.toolPolicy)throw Error("漏调时切换备用模型需要设置工具执行要求。");
+      if(triggers.includes("invalidArguments")&&!fields.mcpTools?.length)throw Error("参数错误时切换备用模型需要绑定工具。");
+      fields.backupTriggers=triggers.slice();
+    }
+    if(Object.hasOwn(config,"allowFencedExamples")){
+      if(config.allowFencedExamples!==true||fields.toolCallMode!=="strict"||fields.mcpTools?.length||fields.requiredTool||fields.toolPolicy)
+        throw Error("仅未绑定工具的严格模式可允许代码示例。绑定工具前请关闭此选项。");
+      fields.allowFencedExamples=true;
     }
     if(Object.hasOwn(config,"onError")) fields.onError=normalizeOnError(type,{...fields,onError:config.onError});
     return {

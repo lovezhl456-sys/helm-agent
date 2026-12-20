@@ -72,6 +72,8 @@ final class QualityCandidates {
                     &&prior.path("modelId").equals(cfg.path("modelId"));
             if(sameModel&&prior.path("toolCallMode").equals(cfg.path("toolCallMode"))
                     &&prior.path("backupModelId").equals(cfg.path("backupModelId"))
+                    &&prior.path("backupTriggers").equals(cfg.path("backupTriggers"))
+                    &&prior.path("allowFencedExamples").equals(cfg.path("allowFencedExamples"))
                     &&prior.path("toolPolicy").equals(cfg.path("toolPolicy"))){
                 bindings.set(id,registered.get(id));
             }else{
@@ -118,6 +120,9 @@ final class QualityCandidates {
                 McpToolPolicy.checkSchema(tool.path("inputSchema"));
         }
         draft.profile.set("mcpPinned",pins);draft.profile.set("mcpRevisions",versions);
+        for (var n:draft.graph.path("nodes")) {
+            if (n.at("/config/toolPolicy/operation").has("status")) q.providers.selectedTools(n,draft.profile);
+        }
         return digest(J.arr(draft.graph,draft.profile,draft.config));
     }
 

@@ -137,6 +137,9 @@ class VerifyCLI(unittest.TestCase):
             self.assertTrue(verify.selection("full", {case}, by_name))
         self.assertTrue(all((verify.BACKEND / c.source).is_file() for c in items))
         self.assertIn("openssl", by_name["ci.implementation.runtime_acceptance"].needs)
+        self.assertEqual(by_name["ci.implementation.tool_execution"].source,"tests/tool_execution.py")
+        self.assertIn("mysql", by_name["ci.mysql.tool_execution"].needs)
+        self.assertIn("browser",by_name["ci.product.model_settings"].needs)
         self.assertIn("browser", by_name["ci.phase1.browser_fixture_scope_test"].needs)
         for suffix in ("versions", "lifecycle", "desktop"):
             self.assertIn("mysql", by_name["ci.versions.phase2_"+suffix].needs)

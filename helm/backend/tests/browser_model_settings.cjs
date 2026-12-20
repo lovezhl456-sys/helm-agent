@@ -118,6 +118,9 @@ async function checkWorkflowMode(page,llm){
   assert(!Object.hasOwn(await saved(),"backupModelId"));
   await checkToolPolicy(page,llm,saved,config,load);
   await page.unroute(servers);
+  await require("./tool_dispatch/browser.cjs")(page,llm,saved,server,servers);
+  console.log(page.viewportSize().width,await page.locator("html").getAttribute("data-theme"),
+    "工具规则、动态授权、回执锁定、跨运行去重、额外切换条件和代码示例读回通过");
 }
 
 async function checkToolPolicy(page,llm,saved,config,load){

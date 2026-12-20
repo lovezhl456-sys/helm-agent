@@ -8,6 +8,7 @@ from pathlib import Path
 import socket
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -231,3 +232,26 @@ def model_graph(provider="openai",model="gpt-6.2-sol",effort=None,fast=False,for
     if fast:
         node["config"]["fastMode"]=True
     return r
+
+
+def prepare_encoder(rt):
+    root=rt.dir/"encoder";(root/"python/bin").mkdir(parents=True);(root/"python/bin/python").symlink_to(sys.executable)
+    (root/"encode.py").write_text('''import base64,json,struct,sys,time
+from pathlib import Path
+root=Path(__file__).parent
+texts=json.load(sys.stdin)
+(root/"recall-ready").touch()
+if (root/"gate").exists():
+ for _ in range(180):
+  if (root/"intent-ready").exists(): break
+  time.sleep(.015)
+ else: raise RuntimeError("意图识别未并行启动")
+if (root/"delay-recall").exists(): time.sleep(.45)
+print(json.dumps([base64.b64encode(struct.pack("<512f",1,*([0]*511))).decode() for t in texts]))
+''')
+    (root/"model").mkdir();(root/"model/model.onnx").touch()
+    rt.extra_env["MODEL_UI_KNOWLEDGE_RUNTIME"]=str(root)
+    return root
+
+def graph(name,result):
+    return {"name":name,"version":1,"nodes":[{"id":"in","name":"输入","type":"start","x":0,"y":0,"config":{}},{"id":"out","name":"答复","type":"end","x":220,"y":0,"config":{"template":result}}],"edges":[{"id":"a","from":"in","port":"next","to":"out"}]}

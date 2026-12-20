@@ -70,7 +70,9 @@ final class McpRegistry {
         }
     }
 
+    record Call(String id, Tool tool, JsonNode args) {}
     record Tool(Server server, JsonNode definition, String alias) {
+        String ref() { return server.id+"/"+definition.path("name").asText(); }
         ObjectNode function(String provider) {
             String description=definition.path("description").asText();
             if (provider.equals("openai") && description.codePointCount(0,description.length())>1024)
@@ -93,7 +95,14 @@ final class McpRegistry {
                     || (schema.has("properties") && !schema.get("properties").isObject()) || !validRequired
                     || (description!=null && (!description.isTextual() || bytes(description.textValue())>8192)))
                 throw ApiError.invalid("工具需要唯一名称、简短说明和 object 类型的 inputSchema。");
-            normalized.add(J.obj("name",name,"description",description==null?"":description.textValue(),"inputSchema",schema));
+            var entry=J.obj("name",name,"description",description==null?"":description.textValue(),"inputSchema",schema);
+            // 仅保留明确、无冲突的只读提示；仍须另行在节点上授权查证。
+            var hints=tool.path("annotations");
+            if (hints.path("readOnlyHint").isBoolean() && hints.path("readOnlyHint").booleanValue()
+                    && (!hints.has("destructiveHint") || hints.path("destructiveHint").isBoolean()
+                    && !hints.path("destructiveHint").booleanValue()))
+                entry.set("annotations",J.obj("readOnlyHint",true));
+            normalized.add(entry);
         }
         return normalized;
     }

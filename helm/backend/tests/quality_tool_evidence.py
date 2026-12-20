@@ -1,12 +1,9 @@
 """模型、MCP、独立模板分别验收，故意让评分替身始终通过，暴露错误的执行证据。"""
 import json
 
-from agent_workspace import graph
+from runtime_support import graph
 from authoring_fixture import AuthoringFixture
-from quality_review_knowledge import asset
-from quality_support import Lab
-from quality_us2 import policy
-from quality_us4 import create, until
+from quality_support import Lab, asset, policy, create, until
 
 
 def configure(lab, targets):
@@ -164,8 +161,8 @@ def template(lab):
 
 def mixed_action(lab, fixture):
     """同一侧另有一笔真实退款，也不能拿来证明模型引用的模拟操作已经到账。"""
-    from quality_us4 import CHANGES
-    from quality_us5 import boot_business
+    from quality_support import CHANGES
+    from quality_support import boot_business
     from runtime_support import await_value
     _, read, *_ = boot_business(lab, fixture)
     configure(lab, [])

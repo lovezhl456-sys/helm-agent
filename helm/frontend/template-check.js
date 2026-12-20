@@ -7,7 +7,16 @@
     const parts=[];
     if(modelNodes.length)parts.push(modelNodes.length+" 个模型节点（"+[...new Set(modelNodes.map(n=>n.model||"默认模型"))].join("、")+"），可能产生费用");
     const backups=[...new Set(modelNodes.map(n=>n.backupModel).filter(Boolean))];
-    if(backups.length)parts.push("严格模式阻断后，工作流可能将原始请求发送给备用模型 "+backups.join("、"));
+    if(backups.length){
+      const causes=new Set(["正文被拦截"]);
+      for(const model of modelNodes){
+        if(model.backupTriggers?.includes("missingCall"))causes.add("工具漏调");
+        if(model.backupTriggers?.includes("invalidArguments"))causes.add("参数格式错误");
+        if(model.backupTriggers?.includes("unavailable"))causes.add("限流或网络故障");
+      }
+      parts.push("首轮"+[...causes].join("、")+"且工具未派发时，工作流可能将原始请求发送给备用模型 "+backups.join("、"));
+    }
+    if(modelNodes.some(n=>n.allowFencedExamples))parts.push("技术讲解节点允许显示合规的代码示例");
     if(modelNodes.some(n=>n.tools&&!n.toolPolicy))parts.push("可能调用 MCP 工具");
     const required=modelNodes.filter(n=>n.toolPolicy==="required"&&!n.toolBatchSize).length;
     const receipt=modelNodes.filter(n=>n.toolPolicy==="receipt").length;
@@ -15,6 +24,11 @@
     for(const n of modelNodes)if(n.toolPolicy==="required"&&n.toolBatchSize)
       parts.push("「"+(n.name||n.id||"大模型")+"」须一次提交 "+n.toolBatchSize+" 次 MCP 工具调用，仅限一批");
     if(receipt)parts.push(receipt+" 个节点"+(receipt>1?"各":"")+"须调用一次 MCP 工具，并按业务回执校验答复全文");
+    if(modelNodes.some(n=>n.hasObjects))parts.push("按清单逐项核对调用对象");
+    if(modelNodes.some(n=>n.matchCount))parts.push("按上游来源核对参数");
+    if(modelNodes.some(n=>n.hasAuthorization))parts.push("按授权规则限制可用工具");
+    if(modelNodes.some(n=>n.hasOperation))parts.push("业务键跨运行去重，按配置可向只读工具查证原操作");
+    if(modelNodes.some(n=>n.lockReply))parts.push("锁定最终答复为已核对的回执原文");
     if(apis.length)parts.push("真实接口 "+apis.map(n=>n.method||"未配置").join("、"));
     if(report.write)parts.push("工具或接口可能写入外部系统");
     if(!report.external)parts.push("无需外部调用");

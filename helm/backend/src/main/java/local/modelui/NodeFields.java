@@ -93,6 +93,19 @@ final class NodeFields {
     static void attachSources(JsonNode node,JsonNode graph,java.util.Map<String,JsonNode> values,Set<String> taken,ObjectNode context) {
         var refs=SourceValidation.references(node);
         if (refs.isEmpty()) return;
+        var ancestors=ancestors(node,graph,taken);
+        ObjectNode sources=context.putObject("nodes");
+        for (var ref:refs) {
+            String[] path=ref.path().split("\\.",3);
+            if(path.length<3 || !ancestors.contains(path[1])) continue;
+            JsonNode source=values.get(path[1]);
+            if(source==null) continue;
+            String field=path[2].split("\\.",2)[0];
+            if(source.has(field)) sources.withObjectProperty(path[1]).set(field,source.get(field));
+        }
+    }
+
+    static Set<String> ancestors(JsonNode node,JsonNode graph,Set<String> taken) {
         var ancestors=new HashSet<String>();
         var frontier=new java.util.ArrayDeque<String>();
         frontier.add(node.path("id").asText());
@@ -104,15 +117,7 @@ final class NodeFields {
                     frontier.add(source);
             }
         }
-        ObjectNode sources=context.putObject("nodes");
-        for (var ref:refs) {
-            String[] path=ref.path().split("\\.",3);
-            if(path.length<3 || !ancestors.contains(path[1])) continue;
-            JsonNode source=values.get(path[1]);
-            if(source==null) continue;
-            String field=path[2].split("\\.",2)[0];
-            if(source.has(field)) sources.withObjectProperty(path[1]).set(field,source.get(field));
-        }
+        return ancestors;
     }
 
     static ObjectNode bind(JsonNode bindings, JsonNode context) {

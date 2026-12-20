@@ -2,15 +2,12 @@
 import json
 
 from authoring_fixture import AuthoringFixture
-from quality_review_knowledge import asset
-from quality_support import Lab
-from quality_tool_policy import BACKUP, PRIMARY, RECEIPT
-from quality_us4 import until
-from quality_us6 import qualified
-from tool_call_compat import DECOY, LEAKS
+from quality_support import Lab, asset, qualified
+from tool_dispatch.quality_fixture import BACKUP, PRIMARY, RECEIPT, replay
+from tool_dispatch.model_fixture import DECOY, LEAKS
 
 
-def bind(lab, tool, strict):
+def bind(lab, tool, strict, automatic=False):
     server = asset(lab, "POST", "/mcp/servers", dict(name="回执测试", endpoint=tool.url + "/mcp",
                    token="test-mcp-credential", tools=[tool.echo]))
     lab.agent = lab.new_agent(dict(tools=[server["id"] + "/echo"]))
@@ -18,7 +15,10 @@ def bind(lab, tool, strict):
     path = "/workflows/" + agent["workflowId"]
     wf = asset(lab, "GET", path)
     answer = next(n for n in wf["graph"]["nodes"] if n["id"] == "answer")
-    answer["config"].update(toolPolicy=RECEIPT, onError=dict(mode="reply", text="失败时不可伪造成功"))
+    if automatic:
+        answer["config"].update(backupTriggers=["invalidArguments"])
+    else:
+        answer["config"].update(toolPolicy=RECEIPT, onError=dict(mode="reply", text="失败时不可伪造成功"))
     if strict:
         answer["config"].update(toolCallMode="strict", backupModelId=BACKUP)
     else:
@@ -31,15 +31,6 @@ def bind(lab, tool, strict):
     lab.model.tool = True
     lab.model.reply = "工具已收到 测试回执"
     lab.model.answers["模拟工具"] = dict(content=[dict(type="text", text=lab.model.reply)], isError=False)
-
-
-def replay(lab, candidate, run, selected):
-    request = dict(candidateId=candidate, baselineReleaseId=lab.release,
-                   cases=[dict(runId=run)], selectedNodes=selected)
-    batch = lab.call("POST", f"/agents/{lab.agent}/replays", request)
-    root = "/replays/" + batch["batchId"]
-    completed = until(lab, root, {"completed"})
-    return lab.call("GET", root + "/cases/" + completed["cases"][0]["caseId"])
 
 
 def check(lab, tool, strict):
@@ -117,7 +108,48 @@ def check(lab, tool, strict):
     print("质量回放双侧通过历史复用、首轮切换、双阻断、漏调、超量、回执不符、派发后阻断，原工具未重发。")
 
 
+def check_optional(lab, tool):
+    # 自动模式也可以显式选择参数错误时切换。主模型发送文本，工具契约要求整数。
+    tool.echo["inputSchema"]["properties"]["text"] = {"type": "integer"}
+    bind(lab, tool, True, automatic=True)
+    lab.model.tool = False
+    lab.model.reply = "请补充订单号"
+    run = lab.turn("需要核对订单")["runId"]
+    assert lab.wait(run)["request"]["status"] == "succeeded"
+    candidate = qualified(lab)["candidateId"]
+    primary, backup = [key.split("/")[1] for key in (PRIMARY, BACKUP)]
+
+    def respond(req):
+        if not req.get("tools"):
+            return {"intent": lab.model.intent}
+        lab.model.tool = req["model"] == primary
+        return lab.model.reply
+
+    def confirm(side, events):
+        assert not side.get("error"), side.get("error")
+        attempts = [d for d in events if d["nodeId"] == "answer"]
+        trace = [(d["type"], d.get("error", {}).get("code")) for d in attempts]
+        assert [(d["type"], d["targetId"]) for d in attempts] == [("llm", primary), ("llm", backup)], trace
+        assert attempts[0]["error"]["code"] == "MCP_ARGUMENTS"
+        assert side["outputs"][0]["text"] == lab.model.reply
+        assert not tool.calls
+
+    lab.model.answers[""] = respond
+    live = lab.wait(lab.turn("重新核对")["runId"])
+    confirm(live["request"], live["calls"])
+    case = replay(lab, candidate, run, [dict(nodePath=["answer"])])
+    for side in (case["baseline"], case["candidate"]):
+        confirm(side, side["decisions"])
+    print("自动模式的已发布 Agent 和双侧回放均在派发前按参数错误切换，工具实收为零。")
+
+
 def run():
+    tool = AuthoringFixture()
+    try:
+        with Lab(seed=False) as lab:
+            check_optional(lab, tool)
+    finally:
+        tool.close()
     for strict in (True, False):
         tool = AuthoringFixture()
         try:

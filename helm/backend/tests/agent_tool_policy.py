@@ -1,34 +1,15 @@
 """从 Agent 会话入口验证子流程和公共模板的模型策略。只接入回环替身。"""
 import json
-import threading
-from http.server import ThreadingHTTPServer
 
-from agent_workspace import uid
-from authoring_fixture import AuthoringFixture
-from runtime_support import FIXTURE_KEY, ROOT, Runtime, model_graph
-from tool_call_compat import DECOY, DEEPSEEK, QWEN, VALUES, ModelHandler
-from tool_policy_cases import FORGED, TEXT, say
+from quality_support import uid
+from runtime_support import model_graph
+from tool_dispatch.model_fixture import DECOY, DEEPSEEK, QWEN, VALUES, tool_lab
+from tool_dispatch.ticket_fixture import FORGED, TEXT, say
 
 
 def run():
-    model = ThreadingHTTPServer(("127.0.0.1", 0), ModelHandler)
-    model.url = f"http://127.0.0.1:{model.server_port}"
-    model.requests = []
-    threading.Thread(target=model.serve_forever, daemon=True).start()
-    mcp = AuthoringFixture()
-    rt = Runtime(ROOT / "deploy/java-test-service.sh", model)
-    try:
-        providers = {p: {"base_url": f"{model.url}/{p}", "api_key": FIXTURE_KEY + "-" + p,
-                         "models": [name], "stream_tools": p == QWEN[0], "verify_text_tools": True}
-                     for p, name in (QWEN, DEEPSEEK)}
-        rt.write_config({"providers": providers, "default_model": "/".join(QWEN)})
-        rt.start()
+    with tool_lab() as (rt, model, mcp):
         check(rt, model, mcp)
-    finally:
-        rt.close()
-        mcp.close()
-        model.shutdown()
-        model.server_close()
 
 
 def check(rt, model, mcp):

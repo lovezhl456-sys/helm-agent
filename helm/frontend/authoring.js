@@ -2,9 +2,10 @@
   "use strict";
   const $=s=>document.querySelector(s),api=ModelWorkspace;
   function el(tag,text){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;}
-  function choices(box,servers,refs,change){
+  function choices(box,servers,refs,change,statusTool){
     box.replaceChildren();
-    const entries=servers.flatMap(s=>s.tools.map(t=>({key:s.id+"/"+t.name,title:s.name+" / "+t.name,description:t.description})));
+    const entries=servers.flatMap(s=>s.tools.map(t=>({key:s.id+"/"+t.name,title:s.name+" / "+t.name,description:t.description,
+      readOnly:t.annotations?.readOnlyHint===true})));
     for(const key of refs)if(!entries.some(t=>t.key===key))entries.push({key,title:"已移除 · "+key,description:"取消勾选可解除引用。"});
     if(!entries.length)box.append(el("p","尚无可用工具。"));
     for(const t of entries){
@@ -16,14 +17,23 @@
         // 绑定与执行要求冲突时，保持勾选状态与画布一致。
         if(change(value)===false)input.checked=refs.includes(input.value);
       };
-      l.append(input,document.createTextNode(t.title));box.append(l);
+      const onlyCheck=t.key===statusTool;
+      if(onlyCheck){
+        input.disabled=true;
+        l.title="在执行规则中解除专用查询绑定。";
+      }
+      l.append(input,document.createTextNode(t.title+(onlyCheck?" · 仅查状态":t.readOnly?" · 只读声明":"")));box.append(l);
     }
   }
   const checked=box=>[...box.querySelectorAll("input:checked")].map(i=>i.value);
-  async function nodeTools(box,refs,change){
+  async function nodeTools(box,refs,change,statusTool){
     const title=el("h3","MCP 工具"),list=el("div"),manage=el("a","配置工具服务 ↗");
     manage.href="./mcp.html";manage.target="_blank";manage.rel="noopener";box.append(title,list,manage);
-    try{choices(list,(await api.servers()).items,refs,change);}catch(e){list.textContent=e.message;}
+    try{
+      const servers=(await api.servers()).items;
+      choices(list,servers,refs,change,statusTool);
+      return servers;
+    }catch(e){list.textContent=e.message;return [];}
   }
   function receipt(config,apply){
     const dialog=$("#receipt-dialog"),form=dialog.querySelector("form"),inputs=form.elements;
@@ -43,6 +53,8 @@
     form.onsubmit=event=>{
       event.preventDefault();
       const draft={mode:"receipt",valuePath:inputs.valuePath.value};
+      for(const key of ["match","authorization","operation","lockReply"])
+        if(saved?.[key])draft[key]=saved[key];
       if(inputs.checkStatus.checked){
         draft.statusPath=inputs.statusPath.value;
         draft.expectedStatus=inputs.expectedStatus.value;

@@ -102,7 +102,7 @@ final class TemplateCheck {
                         TeamAccess.require("view","models",model.path("id").asText());
                         item.put("model",model.path("id").asText());
                         if(cfg.path("mcpTools").isArray()&&!cfg.path("mcpTools").isEmpty()){
-                            p.mcp.selected(n,profile);
+                            p.selectedTools(n,profile);
                             item.put("tools",cfg.path("mcpTools").size());
                             // 发现工具不代表工具无副作用，未知工具按可能写入处理。
                             write=true;

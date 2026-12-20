@@ -37,6 +37,7 @@ def tasks(job):
         yield PYTHON + ["tests/fixture_isolation.py"]
         yield PYTHON + ["tests/model_settings.py"]
         yield PYTHON + ["tests/tool_call_compat.py"]
+        yield PYTHON + ["tests/tool_execution.py"]
         yield PYTHON + ["tests/verify_cli_test.py"]
         yield PYTHON + ["tests/verify_cli_test.py","--probe","quick"]
         yield PYTHON + ["tests/runtime_acceptance.py","deploy/java-test-service.sh","proxy"]
@@ -46,7 +47,7 @@ def tasks(job):
     if job == "quality":
         yield PYTHON + ["tests/quality_acceptance.py", "--suite", "portable", "--report", "target/ci-quality.json"]
     if job == "mysql":
-        for name in ("mysql_contracts", "mysql_quality", "team_matrix", "run_capacity"):
+        for name in ("mysql_contracts", "mysql_quality", "team_matrix", "run_capacity", "tool_execution"):
             flags = [] if name.startswith("mysql_") else ["--mysql"]
             if name == "mysql_quality" and platform.system() == "Linux":
                 flags = ["--portable"]
@@ -67,6 +68,7 @@ def tasks(job):
         for suite in ("versions","lifecycle","desktop"):
             yield PYTHON + [f"tests/phase2_{suite}.py","--mysql"]
     if job == "product":
+        yield PYTHON + ["tests/model_settings.py", "--browser"]
         yield PYTHON + ["tests/product_directory.py"]
         yield PYTHON + ["tests/product_canvas.py"]
         yield PYTHON + ["tests/agent_editor_recovery.py", "--mysql"]

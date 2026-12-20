@@ -1,35 +1,10 @@
 """009 离线准入。"""
-from quality_support import Lab
-from quality_us4 import CHANGES, configure, create, until
-
-
-def qualified(lab):
-    from quality_us2 import publish
-    if not lab.call("GET", f"/agents/{lab.agent}/policy").get("activeVersion"):
-        publish(lab, "refund")
-    configure(lab, repairMode="auto", gates=[{"itemId": "refund", "mode": "observe"}])
-    lab.model.answers["回归评测"] = {"scores": [{"itemId": "refund", "status": "pass", "reason": "测试回执"}]}
-    existing = lab.call("GET", f"/requests?agentId={lab.agent}")["items"]
-    turn = next((t for t in existing if t["status"] == "succeeded"), None)
-    if turn is None:
-        turn = lab.turn()
-        lab.wait(turn["runId"])
-    req = create(lab, CHANGES[1], cases=[{"runId": turn["runId"]}])
-    repair = until(lab, "/repairs/" + req["repairId"], {"completed"})
-    candidate = lab.call("GET", "/candidates/" + repair["candidateId"])
-    batch = until(lab, "/replays/" + repair["batchIds"][0], {"completed"})
-    gate = lab.call("GET", "/gates/" + batch["gateId"])
-    assert gate["decision"] == "pass", gate
-    return dict(candidateId=repair["candidateId"], gateId=gate["gateId"],
-                reportDigest=gate["reportDigest"], releaseId=candidate["releaseId"],
-                batchId=batch["batchId"], runId=turn["runId"], standardVersion=batch["targetStandardVersion"])
+from quality_support import Lab, CHANGES, FIXTURES, policy as configure, create, until, qualified, publish, uid
 
 
 def gate_boundaries(lab, original):
     """只在临时库注入已评完的双侧样本，走实际批次收尾、报告生成和 Q31。"""
     import contextlib, json, sqlite3, time
-    from quality_support import uid
-    from quality_us4 import FIXTURES
     baseline=lab.sql('SELECT doc FROM quality_batches WHERE id=?',(original['batchId'],))[0][0]
     for fixture in json.loads((FIXTURES/'gates.json').read_text()):
         rule={'itemId':'refund','mode':'threshold','minPassBps':fixture['minPassBps'],
@@ -70,9 +45,7 @@ def gate_boundaries(lab, original):
 
 def shared_knowledge(lab):
     import json, time
-    from agent_workspace import graph
-    from quality_support import uid
-    from quality_us2 import publish
+    from runtime_support import graph
 
     def api(method,path,body=None):
         status,data=lab.rt.api(method,path,body,uid())
@@ -165,7 +138,6 @@ def shared_knowledge(lab):
     assert api('GET',kb)['chunks'][0]['answer']=='3 天到账'
     assert all('3 天到账' in query(a) for a in [first,second,third])
     from quality_us7 import approve, effect, upstream
-    from quality_us4 import FIXTURES
     from runtime_support import await_value
     exp_url=f'/agents/{first}/experiments'
     def experiment(report, expected=None):
@@ -194,8 +166,7 @@ def shared_knowledge(lab):
 
 def table_attribution(lab):
     import base64
-    from quality_us2 import end, publish
-    from quality_support import uid
+    from quality_us2 import end
     from runtime_support import await_value
     status,library=lab.rt.api('POST','/knowledge-bases',{'name':'供应商时限表','tags':['售后']})
     assert status==201

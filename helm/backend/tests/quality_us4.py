@@ -1,34 +1,6 @@
 """009 修复单验收，始终在 Lab 私有目录运行。"""
 import json
-import pathlib
-import time
-from quality_support import Lab, uid
-
-FIXTURES = pathlib.Path(__file__).with_name("fixtures") / "quality"
-CHANGES = json.loads((FIXTURES / "changes.json").read_text())
-
-
-def until(lab, path, states, timeout=35):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        row = lab.call("GET", path)
-        if row["status"] in states:
-            return row
-        if row["status"] in {"failed", "cancelled", "rejected"}:
-            raise AssertionError((path, row.get("error"), row.get("status")))
-        time.sleep(.1)
-    raise AssertionError((path, "timeout", row.get("status")))
-
-
-def configure(lab, **sections):
-    url = f"/agents/{lab.agent}/policy"
-    policy = lab.call("GET", url)
-    return lab.call("PUT", url, {"expectedRevision": policy["revision"], "sections": sections})
-
-
-def create(lab, patch, **extra):
-    return lab.call("POST", f"/agents/{lab.agent}/repairs", {
-        "baseReleaseId": lab.release, "dependencySelection": patch, **extra})
+from quality_support import CHANGES, FIXTURES, Lab, uid, create, until, policy as configure, publish, boot_business
 
 
 def decision(lab, repair, approve=True, **extra):
@@ -39,8 +11,6 @@ def decision(lab, repair, approve=True, **extra):
 
 def nine_kinds(lab):
     from authoring_fixture import AuthoringFixture
-    from quality_us5 import boot_business
-    from quality_us2 import publish
     from functions_acceptance import schema
     tool=AuthoringFixture()
     try:

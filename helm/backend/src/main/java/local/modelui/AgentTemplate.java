@@ -551,7 +551,7 @@ final class AgentTemplate {
         return new String[]{entry, exit};
     }
 
-    private static String remap(String value, Map<String, String> ids) {
+    static String remap(String value, Map<String, String> ids) {
         String[] pieces = value.split("\\.", 3);
         if (pieces.length != 3 || !pieces[0].equals("nodes") || !ids.containsKey(pieces[1])) return value;
         return "nodes." + ids.get(pieces[1]) + "." + pieces[2];
@@ -576,6 +576,7 @@ final class AgentTemplate {
                 fields.put(key, out.toString());
             }
             if (fields.path("field").isTextual()) fields.put("field", remap(fields.path("field").asText(), ids));
+            ToolPolicyConfig.remap(fields.path("toolPolicy"), path -> remap(path,ids));
             for (JsonNode binding : fields.path("bindings")) {
                 if ("variable".equals(binding.path("source").asText()))
                     ((ObjectNode) binding).put("path", remap(binding.path("path").asText(), ids));

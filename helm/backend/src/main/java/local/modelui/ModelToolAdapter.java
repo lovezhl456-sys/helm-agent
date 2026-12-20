@@ -57,7 +57,7 @@ final class ModelToolAdapter {
     }
 
     static JsonNode read(InputStream input, String media, ObjectNode body, boolean responses,
-                         ObjectNode receipt, boolean strict, boolean toolPolicy) throws IOException {
+                         ObjectNode receipt, boolean strict, boolean toolPolicy, boolean examples) throws IOException {
         var names = new HashSet<String>();
         for (var def : body.path("tools"))
             names.add((responses ? def : def.path("function")).path("name").asText());
@@ -65,6 +65,7 @@ final class ModelToolAdapter {
         // 工作流只提交整轮结果，不能将尚未终结的增量记为成功。
         var adapter = strict ? ToolCallStream.guarded(protocol, names, ignored -> {})
                              : new ToolCallStream(protocol, names, ignored -> {});
+        if (strict && examples && names.isEmpty() && !toolPolicy) adapter.allowFencedExamples();
         // 仅显式启用严格模式或执行要求的节点接受分段 Chat 内容。
         if (!responses && (strict || toolPolicy)) adapter.allowChatParts();
         boolean sse = media != null && "text/event-stream".equalsIgnoreCase(media.split(";", 2)[0].strip());

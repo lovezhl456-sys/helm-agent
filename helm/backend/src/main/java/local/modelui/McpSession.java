@@ -1,6 +1,8 @@
 package local.modelui;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectReader;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
@@ -13,6 +15,8 @@ import java.util.function.BooleanSupplier;
 
 final class McpSession implements AutoCloseable {
     private static final int MAX=1024*1024;
+    private static final ObjectReader UNIQUE=J.M.readerFor(JsonNode.class)
+            .with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY);
     private final McpRegistry.Server server;
     private final ProvidersHttp http;
     private final BooleanSupplier cancelled;
@@ -49,6 +53,10 @@ final class McpSession implements AutoCloseable {
         finally{sessionId=null;}
     }
     JsonNode send(String method,JsonNode params,boolean reply) {
+        return send(method,params,reply,false);
+    }
+    // 业务键和查证状态不能以后一个同名字段覆盖前一个值。
+    JsonNode send(String method,JsonNode params,boolean reply,boolean uniqueFields) {
         int id=++seq;
         ObjectNode body=J.obj("jsonrpc","2.0","method",method);
         if(reply)body.put("id",id);if(params!=null)body.set("params",params);
@@ -63,26 +71,31 @@ final class McpSession implements AutoCloseable {
                 }
                 if(!reply)return J.M.nullNode();
                 String ct=ProvidersHttp.header(headers,"content-type");
-                if(ct!=null && ct.toLowerCase(Locale.ROOT).startsWith("text/event-stream"))return parseSse(in,id);
+                if(ct!=null && ct.toLowerCase(Locale.ROOT).startsWith("text/event-stream"))return parseSse(in,id,uniqueFields);
                 byte[] bytes=in.readNBytes(MAX+1);if(bytes.length>MAX)throw limit();
-                return result(json(bytes),id);
+                return result(json(bytes,uniqueFields),id);
             });
         } catch(ApiError | CancellationException e){throw e;}
         catch(IOException | IllegalArgumentException e){throw new ApiError(422,"MCP_TRANSPORT","未能确认 MCP 响应，请检查地址、凭据和服务状态。");}
     }
-    private static JsonNode json(byte[] bytes) {
-        try{JsonNode n=J.M.readTree(bytes);if(n==null || !n.isObject())throw bad();return n;}
+    private static JsonNode json(byte[] bytes,boolean uniqueFields) {
+        try{JsonNode n=uniqueFields?UNIQUE.readValue(bytes):J.M.readTree(bytes);if(n==null || !n.isObject())throw bad();return n;}
         catch(IOException invalid){throw bad();}
     }
+    private static boolean matches(JsonNode message,int id) {
+        // 超长整数直接转 long 会截掉高位，可能把另一笔响应错当成本次回执。
+        var field=message.path("id");
+        return field.isIntegralNumber() && field.canConvertToInt() && field.intValue()==id && !message.has("method");
+    }
     private static JsonNode result(JsonNode message,int id) {
-        if(!"2.0".equals(message.path("jsonrpc").textValue()) || !message.path("id").isIntegralNumber() || message.path("id").asLong()!=id)throw bad();
+        if(!"2.0".equals(message.path("jsonrpc").textValue()) || !matches(message,id))throw bad();
         if(message.has("error")) {
             JsonNode code=message.path("error").path("code");
             throw new ApiError(422,"MCP_RPC_ERROR","MCP 服务返回错误，代码 "+(code.isIntegralNumber()?code.toString():"未知")+"。");
         }
         if(!message.has("result"))throw bad();return message.get("result");
     }
-    private static JsonNode parseSse(InputStream in,int id)throws IOException {
+    private static JsonNode parseSse(InputStream in,int id,boolean uniqueFields)throws IOException {
         BufferedInputStream input=new BufferedInputStream(in);
         ByteArrayOutputStream line=new ByteArrayOutputStream(),data=new ByteArrayOutputStream();int count=0;
         for(int b;(b=input.read())!=-1;) {
@@ -95,8 +108,8 @@ final class McpSession implements AutoCloseable {
                 byte[] bytes=data.toByteArray();data.reset();
                 boolean blank=true;for(byte c:bytes)if(c!=' ' && c!='\t' && c!='\n' && c!='\r'){blank=false;break;}
                 if(blank)continue;
-                JsonNode message=json(bytes);
-                if(message.path("id").isIntegralNumber() && message.path("id").asLong()==id && !message.has("method"))return result(message,id);
+                JsonNode message=json(bytes,uniqueFields);
+                if(matches(message,id))return result(message,id);
             }else if(len>=5 && value[0]=='d' && value[1]=='a' && value[2]=='t' && value[3]=='a' && value[4]==':'){
                 int offset=len>5 && value[5]==' '?6:5;data.write(value,offset,len-offset);data.write('\n');
             }

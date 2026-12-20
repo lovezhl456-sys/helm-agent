@@ -38,20 +38,28 @@ final class AgentSources {
             else policyUpdates.putAll(missing);
         }
     }
-    // 旧版生成图可能只缺这三个字段。仅同一来源、同一修订、同一节点且基线无策略时提供补入。
+    // 仅同一来源、同一修订、同一节点且基线无策略时提供补入。
     // 用户确认预览后只合并缺失字段，不重新展开嵌套流程，也不影响已发布的快照。
     private Map<String,JsonNode> missingPolicies(String ref,JsonNode source){
         var result=new HashMap<String,JsonNode>();
         var end=exit(ref);
         if(end==null||end.at("/config/origin/revision").asLong(-1)!=source.path("revision").asLong())return result;
         var settings=new HashMap<String,JsonNode>();
-        for(var node:Checks.decoded(source,"graph_json").path("nodes")){
+        var nodes=Checks.decoded(source,"graph_json").path("nodes");
+        var names=new HashMap<String,String>();
+        for(var node:base.path("nodes")){
+            var origin=node.at("/config/origin");
+            if(ref.equals(origin.path("workflowId").asText())&&origin.has("nodeId"))
+                names.put(origin.path("nodeId").asText(),node.path("id").asText());
+        }
+        for(var node:nodes){
             if(!"llm".equals(node.path("type").asText()))continue;
             var cfg=node.path("config");
             if(!cfg.has("toolPolicy")&&!"strict".equals(cfg.path("toolCallMode").asText()))continue;
             var fields=J.obj();
-            for(String key:List.of("toolCallMode","backupModelId","toolPolicy"))
-                if(cfg.has(key))fields.set(key,cfg.get(key));
+            for(String key:List.of("toolCallMode","backupModelId","toolPolicy","backupTriggers","allowFencedExamples"))
+                if(cfg.has(key))fields.set(key,cfg.get(key).deepCopy());
+            ToolPolicyConfig.remap(fields.path("toolPolicy"),path->AgentTemplate.remap(path,names));
             settings.put(node.path("id").asText(),fields);
         }
         for(var node:base.path("nodes")){

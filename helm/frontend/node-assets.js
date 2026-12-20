@@ -365,7 +365,7 @@
       control.append(group);
     }
   }
-  function variables(box,input,graph,node,template) {
+  function variableOptions(graph,node) {
     const pick=select([["","选择上游变量"],["question","工作流输入 · question"],["text","上游文本 · text"]]);
     pick.className="asset-vars";pick.setAttribute("aria-label","选择上游变量");
     const parents=ancestors(graph,node);
@@ -390,7 +390,10 @@
       for(const key of keys)group.append(new Option(scope+"."+key,scope+"."+key));
       pick.append(group);
     }
-    populate(pick,graph,node);
+    return {pick,ready:populate(pick,graph,node)};
+  }
+  function variables(box,input,graph,node,template) {
+    const {pick}=variableOptions(graph,node);
     pick.addEventListener("change",()=>{
       if (!pick.value) return;
       if(template) input.setRangeText("{{"+pick.value+"}}",input.selectionStart,input.selectionEnd,"end");
@@ -655,5 +658,5 @@
         button("应用召回范围",()=>change({libraries:[...picked.selectedOptions].map(o=>o.value),contentTags:contentTags()})));
     }catch(e){area.append(element("p",e.message,"error-box"));}
   }
-  window.NodeAssets={variables,prompt,schema,resource,composition,blankSchema,recovery};
+  window.NodeAssets={variables,variableOptions,prompt,schema,resource,composition,blankSchema,recovery};
 })();

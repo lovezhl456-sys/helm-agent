@@ -7,18 +7,9 @@ import threading
 import time
 from contextlib import closing
 
-from agent_workspace import graph
-from quality_support import Lab, uid
-from quality_us2 import policy, publish
-from quality_us4 import create, until
+from runtime_support import graph, await_value
+from quality_support import Lab, uid, policy, publish, create, until, asset, prepare
 from quality_us7 import approve, effect, upstream
-from runtime_support import await_value
-
-
-def asset(lab, method, route, body=None, expected=(200, 201)):
-    status, value = lab.rt.api(method, route, body, uid())
-    assert status in expected, (route, status, str(value)[:280])
-    return value
 
 
 def library(lab, name, answer):
@@ -26,15 +17,6 @@ def library(lab, name, answer):
     path = '/knowledge-bases/' + head['id']
     asset(lab, 'POST', path + '/faqs', dict(question='退款', answer=answer, revision=head['revision']))
     return head['id'], path, asset(lab, 'GET', path)['chunks'][0]
-
-
-def prepare(lab, config):
-    lab.agent = lab.new_agent(config)
-    lab.release = lab.register(lab.agent)
-    publish(lab)
-    policy(lab, repairMode='auto', gates=[dict(itemId='refund', mode='must')])
-    lab.model.answers.clear()
-    lab.model.answers['回归评测'] = {'scores': [dict(itemId='refund', status='pass', reason='版本流转测试')]}
 
 
 def edit(lib, chunk, answer):

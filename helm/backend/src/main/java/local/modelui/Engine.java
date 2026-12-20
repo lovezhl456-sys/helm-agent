@@ -326,6 +326,11 @@ public final class Engine implements AutoCloseable {
                 outputs.add(end);
             }
         }
+        try { ReceiptLock.verify(loaded.profile(),loaded.values(),outputs); }
+        catch (ApiError conflict) {
+            db.tx(c->{EngineTransitions.active(c,run);EngineTransitions.fail(c,run,null,conflict);return null;});
+            return;
+        }
         finishRun(run, outputs, loaded, order);
     }
 
@@ -337,6 +342,8 @@ public final class Engine implements AutoCloseable {
 
     private static boolean readyForParallel(JsonNode node,Loaded loaded) {
         String id=node.path("id").asText();
+        // 锁定最终答复的步骤串行提交，避免并行分支各自发布同一轮的答复。
+        if (ReceiptLock.enabled(loaded.profile(),id)) return false;
         for(JsonNode edge:loaded.graph().path("edges")){
             if(!edge.path("to").asText().equals(id))continue;
             if(edge.has("breakpoint")||!loaded.completed().contains(edge.path("from").asText()))return false;
@@ -367,8 +374,9 @@ public final class Engine implements AutoCloseable {
                 input.context().set("conversation",loaded.profile().get("conversation"));
             GraphOps.recordLimit(input.recorded());
             beginNode(run, key, input.recorded());
-            var execution = new NodeExecution(loaded.graph(),node,input.context(),parts,loaded.question(),ordinal);
-            var action = execution.carry();
+            var execution = new NodeExecution(loaded.graph(),node,input.context(),parts,loaded.question(),ordinal,
+                    ReceiptLock.current(loaded.profile(),loaded.values()));
+            var action = execution.carry(loaded.taken());
             if (action != null) return complete(run,execution,action,null,false);
             String type = node.path("type").asText();
             if ("human".equals(type)) {

@@ -3,6 +3,7 @@ import argparse
 from unittest.mock import patch
 
 import quality_crosscheck
+import quality_guard_replay
 import quality_missing_input
 import quality_provider_evidence
 import quality_responses
@@ -78,6 +79,7 @@ CASES = {
     "control": quality_review_control.run,
     "responses": quality_responses.run,
     "continuation": quality_responses_replay.run,
+    "tool_guard": quality_guard_replay.run,
     "integrity": quality_review_integrity.run,
     "runtime": quality_review_runtime.run,
     "missing": quality_missing_input.run,

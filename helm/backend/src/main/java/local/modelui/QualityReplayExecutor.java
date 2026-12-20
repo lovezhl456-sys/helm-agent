@@ -51,8 +51,8 @@ final class QualityReplayExecutor {
                 NodeFields.attachSources(node,graph,values,taken,input);
                 if("llm".equals(type)&&node.path("config").has("agentRole")&&profile.has("conversation"))
                     input.set("conversation",profile.get("conversation"));
-                var execution=new NodeExecution(graph,node,input,prior,question,ordinal);
-                NodeFallback.Action action=execution.carry();
+                var execution=new NodeExecution(graph,node,input,prior,question,ordinal,ReceiptLock.current(profile,values));
+                NodeFallback.Action action=execution.carry(taken);
                 if(action!=null)step.put("carried",true);
                 if(action==null){
                     if("api".equals(type))ApprovalActions.verify(ctx.q.db,execution,values,taken);
@@ -102,6 +102,11 @@ final class QualityReplayExecutor {
             }
         }
         result.set("edgeIds",J.tree(taken));
+        if (!result.has("error")) {
+            try { ReceiptLock.verify(profile,values,outputs); }
+            catch (ApiError conflict) { result.set("error",conflict.data()); }
+        }
+        if (result.has("error") && ReceiptLock.current(profile,values)!=null) outputs.removeAll();
         if(outputs.isEmpty()&&!result.has("error"))result.set("error",J.obj("code","NODE_DEAD_END","message","本次回放未到达结束节点。"));
         return result;
     }
