@@ -35,6 +35,7 @@ def source_graph(root):
     by_class = {file.relative_to(root).with_suffix("").as_posix().replace("/", "."): file
                 for file in root.rglob("*.java")}
     edges = set()
+    exported = set()
     errors = []
     if "Application" not in by_class:
         errors.append("缺少应用入口 Application.java")
@@ -46,6 +47,8 @@ def source_graph(root):
             errors.append(f"{name} 应移入对应业务包")
         if PACKAGE.findall(text) != [expected]:
             errors.append(f"{name} 包声明和目录不一致，应为 {expected}")
+        if re.search(r"^public\s+", text, re.MULTILINE):
+            exported.add(name)
         for match in FIELD.finditer(text):
             if "final" not in match[1].split():
                 errors.append(f"{name} 不应公开可写字段")
@@ -62,7 +65,7 @@ def source_graph(root):
             dependency = owner.rpartition(".")[0]
             if dependency != package:
                 edges.add((package, dependency))
-    return set(by_class), edges, errors
+    return set(by_class), edges, exported, errors
 
 
 def graph_errors(edges):
@@ -92,6 +95,21 @@ def graph_errors(edges):
         yield from visit(node)
 
 
+def binary_dependencies(output):
+    # 按类核对真实调用者。跨包返回类型可由 var 推断，仅靠 import 会误判。
+    edges, referenced = set(), set()
+    pattern = r"^\s*local\.modelui\.([\w.$]+)\s+->\s+local\.modelui\.([\w.$]+)\s"
+    for source, target in re.findall(pattern, output, re.MULTILINE):
+        origin = source.rpartition(".")[0]
+        destination = target.rpartition(".")[0]
+        if origin != destination:
+            edges.add((origin, destination))
+            referenced.add(target.split("$")[0])
+    if not edges:
+        raise ValueError("jdeps 未识别业务包依赖")
+    return edges, referenced
+
+
 def compiled_graph(jar):
     """只提取 Helm 业务类。直接检查交付物，避免误读本机残留的 target/classes。"""
     java_home = os.getenv("JAVA_HOME")
@@ -107,16 +125,17 @@ def compiled_graph(jar):
         if not compiled:
             raise ValueError("找不到 Spring Boot 业务类")
         output = subprocess.check_output(
-            [jdeps, "-verbose:package", "-filter:none", "--ignore-missing-deps", Path(tmp) / BOOT],
+            [jdeps, "-verbose:class", "-filter:none", "--ignore-missing-deps", Path(tmp) / BOOT],
             text=True,
         )
-    edges = set()
-    for source, target in re.findall(r"^\s*(local\.modelui[.\w]*)\s+->\s+(local\.modelui[.\w]*)\s", output, re.M):
-        if source != target:
-            edges.add((source[len(PREFIX) + 1:], target[len(PREFIX) + 1:]))
-    if not edges:
-        raise ValueError("jdeps 未识别业务包依赖")
-    return compiled, edges
+    edges, referenced = binary_dependencies(output)
+    return compiled, edges, referenced
+
+
+def visibility_errors(exported, referenced):
+    # Application 由启动器加载。其余顶层类型只有在其他包实际引用时才需要 public。
+    for name in sorted(exported - referenced - {"Application"}):
+        yield f"{name} 没有跨包引用，应收回为包内可见"
 
 
 def class_errors(source, compiled):
@@ -130,9 +149,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jar", type=Path, help="同时检查实际运行的服务包")
     args = parser.parse_args()
-    classes, edges, errors = source_graph(JAVA)
+    classes, edges, exported, errors = source_graph(JAVA)
     if args.jar:
-        compiled, binary_edges = compiled_graph(args.jar)
+        compiled, binary_edges, referenced = compiled_graph(args.jar)
+        errors.extend(visibility_errors(exported, referenced))
         errors.extend(class_errors(classes, compiled))
         edges.update(binary_edges)
     errors.extend(graph_errors(edges))

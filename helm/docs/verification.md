@@ -29,7 +29,9 @@ python3 -B helm/deploy/verify.py quick --built
 
 `--built` 只复用当前的 `helm/backend/target/model-ui-service.jar`。仅在刚用相同源码构建并且依赖未变时使用。日常修改后运行 `python3 -B helm/deploy/verify.py quick`，它会先离线重建。依赖改变后再执行一次上面的两步。
 
-目录迁移后首次构建请使用干净检出，或将 Maven 的目标换成 `clean package`。原地只执行 `package` 可能保留旧类。上面的[模块检查](../backend/deploy/module_boundaries.py)会逐项列出缺少的类和已过期的类。
+[模块检查](../backend/deploy/module_boundaries.py)会逐项列出缺少的类和已过期的类。遇到旧包残留时，用干净检出重新构建。先核对 `target/` 里是否还有本地 JDK、Maven 缓存和原生运行时。直接执行 `clean` 会一起删除这些目录。
+
+如需对照 Docker 和本机的 JAR 摘要，先统一依赖和工具链，再用 `TZ=UTC MAVEN_OPTS="-Duser.timezone=UTC $MAVEN_OPTS" mvn -B -ntp -f helm/backend/pom.xml package` 构建。压缩包的时间字段也会影响整个文件的摘要。
 
 快速检查在一个隔离服务中核对审批与派发、API 结果和会话变量、指标分母、冲突评分、无效证据五类行为。结果写入 `helm/backend/target/verify/latest.md` 和同目录的 `latest.json`。下一次执行会覆盖摘要，请勿在同一检出中并发运行两个验收命令。
 
@@ -82,7 +84,7 @@ python3 -B helm/deploy/verify.py list --job quality
 (cd helm/backend && python3 -B -m tests.quality_acceptance --suite us7)
 ~~~
 
-质量回归编号通过[聚合入口](../backend/tests/quality_acceptance.py)映射到业务模块。例如 `us7` 对应[实验回归](../backend/tests/suites/quality/experiments.py)。如果只改了公共辅助函数，应找出其调用方再选择受影响的测试组。
+保留原有的直接命令 `python3 -B helm/backend/tests/quality_acceptance.py --suite partner_contract`。这是一个不连接外部平台的静态契约用例。质量回归编号通过[聚合入口](../backend/tests/quality_acceptance.py)映射到业务模块。例如 `us7` 对应[实验回归](../backend/tests/suites/quality/experiments.py)。如果只改了公共辅助函数，应找出其调用方再选择受影响的测试组。
 
 ## 扩展检查
 

@@ -1,10 +1,13 @@
 """测试模块依赖与命令清单。仅检查本地源码，既不启动应用也不读取业务数据。"""
 import ast
 from graphlib import CycleError, TopologicalSorter
+import json
 from pathlib import Path
 import re
 import runpy
+import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -201,6 +204,23 @@ class SuiteLayoutTest(unittest.TestCase):
         self.assertTrue(list(quality_errors({**modules, "us2": "tests.suites.missing"}, groups, files)))
         self.assertTrue(list(quality_errors(modules, {**groups, "portable": ["us1"]}, files)))
         self.assertTrue(list(quality_errors(modules, groups, {**files, modules["us7"]: set()})))
+
+    def test_quality_file_and_module_entrypoints_agree(self):
+        # 静态契约用例无需服务包或外部平台，可以在公开输入检查时直接验证。
+        common = ["--suite", "partner_contract", "--report", "result.json"]
+        with tempfile.TemporaryDirectory() as tmp:
+            result = Path(tmp) / "result.json"
+            subprocess.run([sys.executable, "-I", "-B", str(TESTS / "quality_acceptance.py"), *common],
+                           cwd=tmp, check=True, capture_output=True, timeout=15)
+            legacy = json.loads(result.read_text())["partner_contract"]
+            result = Path(tmp) / "module-result.json"
+            subprocess.run([sys.executable, "-B", "-m", "tests.quality_acceptance",
+                            "--suite", "partner_contract", "--report", str(result)],
+                           cwd=BACKEND, check=True, capture_output=True, timeout=15)
+            current = json.loads(result.read_text())["partner_contract"]
+        self.assertTrue(legacy["passed"] and current["passed"])
+        self.assertEqual(legacy["details"], current["details"])
+        self.assertEqual(0, current["details"]["networkRequests"])
 
     def test_tool_dispatch_coverage(self):
         registry = runpy.run_path(str(TESTS / "suites/integrations/tool_execution.py"))["SUITES"]

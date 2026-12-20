@@ -23,7 +23,7 @@ import org.springframework.stereotype.Service;
 
 /** 执行、巡检和回归各有独立消费线程，后台任务不占在线工作流的执行槽。 */
 @Service
-public final class Quality implements DisposableBean {
+final class Quality implements DisposableBean {
     final Db db;
     final Engine engine;
     final QualityRuntime runtime;

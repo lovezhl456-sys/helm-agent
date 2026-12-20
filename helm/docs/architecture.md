@@ -53,7 +53,7 @@ flowchart LR
 
 ## 前端资源如何解析
 
-每个 HTML 入口都留在 [frontend](../frontend/) 的根目录，原有 URL 和书签可以继续使用。页面装配所需的脚本与样式，保持执行顺序。脚本里通过 DOM 写入的链接和 `fetch` 的相对地址通常从当前页面解析，动态 `import()` 从发起导入的脚本解析，样式中的 `url()` 从 CSS 所在目录解析。三者随文件迁移的改法不同。独立嵌入组件 [model-ui.js](../frontend/shared/model/model-ui.js) 保留为单独入口。
+每个 HTML 入口都留在 [frontend](../frontend/) 的根目录，原有 URL 和书签可以继续使用。页面装配所需的脚本与样式，保持执行顺序。脚本里通过 DOM 写入的链接和 `fetch` 的相对地址通常从当前页面解析，动态 `import()` 从发起导入的脚本解析，样式中的 `url()` 从 CSS 所在目录解析。三者随文件迁移的改法不同。独立嵌入组件 [model-ui.js](../frontend/shared/model/model-ui.js) 保留为单独入口。通过 [Nginx 网关](../deploy/gateway.conf) 访问原地址 `/practice/model-ui/model-ui.js` 和新路径会收到同一份脚本。
 
 共享画布只负责绘制和交互基础行为。控件由编辑页负责装配，日志页复用画布时保持只读。工具执行规则的[独立编辑器](../frontend/features/tool-rules/)随画布按顺序加载。页面专用的选择器留在页面目录，共享 API 模块只处理请求和结果。
 
@@ -66,6 +66,6 @@ flowchart LR
 
 ## 自动检查能发现什么
 
-[源码与服务包检查](../backend/deploy/module_boundaries.py)读取包声明、业务导入和 JDK 的 `jdeps` 输出。源码检查能覆盖编译时内联的常量，服务包检查能覆盖全限定名引用、迁移漏打包和旧类残留。引入包循环时会输出完整环路。反射、配置字符串与脚本运行时装配需要继续用启动和业务用例验证。
+[源码与服务包检查](../backend/deploy/module_boundaries.py)读取包声明、业务导入和 JDK 的 `jdeps` 输出。源码检查能覆盖编译时内联的常量，服务包检查能覆盖全限定名引用、迁移漏打包和旧类残留。公开的顶层类型应当有其他包的实际引用。Spring Boot 启动器调用的 `Application` 是唯一例外。引入包循环时会输出完整环路。反射、配置字符串与脚本运行时装配需要继续用启动和业务用例验证。
 
 [结构测试](../deploy/tests/test_module_boundaries.py)在单目录达到 20 个直接业务源码时要求复核。先找职责混杂或变更频率不同的部分，独立出有具体调用者的模块。不要按文件序号切块。公开 HTML、第三方源码和生成物分别由[页面与构建检查](../deploy/check-layout.py)、[工具快照校验](../deploy/toolcall-source.py)和[画布渲染器同步脚本](../backend/deploy/sync_wire_renderers.py)维护。

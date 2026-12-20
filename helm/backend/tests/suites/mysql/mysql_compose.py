@@ -69,6 +69,10 @@ def run():
             for uri in ("/practice/model-ui/","/practice/model-ui/workflows.html","/practice/model-ui/agents.html","/practice/model-ui/shared/workspace/styles.css","/practice/model-ui/features/team/team.js"):
                 status,content=http_call("GET",uri)
                 assert status==200 and len(content)>50,(uri,status)
+            # 旧嵌入地址和新路径应直接返回相同脚本，不能误命中 HTML 兜底页。
+            code, component = http_call("GET", "/practice/model-ui/shared/model/model-ui.js")
+            assert code == 200 and b"customElements.define" in component
+            assert http_call("GET", "/practice/model-ui/model-ui.js?v=previous") == (code, component)
             for secret in ("/private/mysql.json","/practice/model-ui/model.json","/practice/model-ui/workflows.sqlite3"):
                 assert http_call("GET",secret)[0]==404
 

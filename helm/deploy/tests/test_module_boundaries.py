@@ -15,7 +15,7 @@ spec.loader.exec_module(modules)
 
 class ModuleBoundaryTest(unittest.TestCase):
     def test_source_packages(self):
-        _, edges, errors = modules.source_graph(modules.JAVA)
+        _, edges, _, errors = modules.source_graph(modules.JAVA)
         self.assertIn(("persistence", "core"), edges)
         self.assertEqual([], errors + list(modules.graph_errors(edges)))
 
@@ -59,9 +59,20 @@ class ModuleBoundaryTest(unittest.TestCase):
                 "import local.modelui.Missing;\n"
                 "class Bad {\n    public static String state;\n}\n"
             )
-            _, _, errors = modules.source_graph(root)
+            _, _, _, errors = modules.source_graph(root)
         for expected in ["Loose", "包声明", "明确导入", "Missing", "可写字段"]:
             self.assertTrue(any(expected in error for error in errors), errors)
+
+    def test_public_types_need_external_callers(self):
+        output = """
+            local.modelui.agent.Outer$Rule -> local.modelui.workflow.Validation$Result classes
+            local.modelui.agent.Outer -> local.modelui.agent.Internal classes
+        """
+        edges, referenced = modules.binary_dependencies(output)
+        self.assertEqual({("agent", "workflow")}, edges)
+        self.assertEqual({"workflow.Validation"}, referenced)
+        errors = list(modules.visibility_errors({"Application", "agent.Internal", "workflow.Validation"}, referenced))
+        self.assertEqual(["agent.Internal 没有跨包引用，应收回为包内可见"], errors)
 
     def test_stale_classes_are_not_a_successful_migration(self):
         errors = list(modules.class_errors({"execution.Engine"}, {"Engine"}))

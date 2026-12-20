@@ -1,13 +1,31 @@
 """独立选择验收套件，失败时保留异常并继续其余独立套件。"""
-import argparse,importlib,json,os,sys,time,traceback
+import argparse
+import importlib
+from importlib.util import module_from_spec, spec_from_file_location
+import json
+import os
 from pathlib import Path
-evidence=['stage_safety','outcome_evidence','tool_evidence','knowledge_evidence']
-names=['foundation']+['us'+str(i) for i in range(1,9)]+['chain','faults','load','partner_contract','provider_evidence','responses','responses_replay','missing_input']+evidence
-review=['review_control','review_integrity','review_runtime','review_knowledge']
-browser=['review_desktop','review_control_ui']
-groups={'all':names+review,'review':review+browser,'full':names+review+browser+['desktop'],'evidence':evidence}
+import sys
+import time
+import traceback
+
+
+evidence = ["stage_safety", "outcome_evidence", "tool_evidence", "knowledge_evidence"]
+names = [
+    "foundation", *(f"us{i}" for i in range(1, 9)), "chain", "faults", "load",
+    "partner_contract", "provider_evidence", "responses", "responses_replay", "missing_input",
+    *evidence,
+]
+review = ["review_control", "review_integrity", "review_runtime", "review_knowledge"]
+browser = ["review_desktop", "review_control_ui"]
+groups = {
+    "all": names + review,
+    "review": review + browser,
+    "full": names + review + browser + ["desktop"],
+    "evidence": evidence,
+}
 # Linux 宿主没有容器中的 Jep 进程。us4 由独立 macOS 作业执行，不能降级到无隔离 Python。
-groups['portable']=[case for case in groups['full'] if case!='us4']
+groups["portable"] = [case for case in groups["full"] if case != "us4"]
 
 # 保留命令行的验收编号，脚本名称按实际业务职责组织。
 MODULES = {
@@ -42,27 +60,46 @@ MODULES = {
 }
 
 
-def main():
-    p=argparse.ArgumentParser()
-    p.add_argument('--suite',choices=names+review+browser+['desktop']+list(groups),default='all')
-    p.add_argument('--report',type=Path,help='保存不含模型密钥或业务正文的逐项结果')
-    p.add_argument('--baseline',type=Path,help='用于迁移和同负载对比的旧版运行包')
-    args=p.parse_args()
-    if args.baseline:
-        if not args.baseline.is_file():p.error("找不到旧版运行包")
-        os.environ["MODEL_UI_QUALITY_BASELINE"]=str(args.baseline.resolve())
-    results={}
-    for name in groups.get(args.suite,[args.suite]):
-        start=time.monotonic()
+def execute(suite, report):
+    results = {}
+    for name in groups.get(suite, [suite]):
+        start = time.monotonic()
         try:
-            mod = importlib.import_module(MODULES[name])
-            output=mod.run()
-            results[name]={'passed':True,'seconds':round(time.monotonic()-start,2),'details':output}
+            details = importlib.import_module(MODULES[name]).run()
+            results[name] = {"passed": True, "seconds": round(time.monotonic() - start, 2), "details": details}
         except Exception as error:
-            results[name]={'passed':False,'failure':type(error).__name__}
+            results[name] = {"passed": False, "failure": type(error).__name__}
             traceback.print_exc()
-        print(json.dumps({name:results[name]},ensure_ascii=False,default=str),flush=True)
-        if args.report:
-            args.report.write_text(json.dumps(results,ensure_ascii=False,indent=2,default=str)+"\n")
-    return int(any(not v['passed'] for v in results.values()))
-if __name__=='__main__':sys.exit(main())
+        print(json.dumps({name: results[name]}, ensure_ascii=False, default=str), flush=True)
+        if report:
+            report.write_text(json.dumps(results, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8")
+    return int(any(not result["passed"] for result in results.values()))
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--suite", choices=[*groups["full"], *groups], default="all")
+    parser.add_argument("--report", type=Path, help="保存不含模型密钥或业务正文的逐项结果")
+    parser.add_argument("--baseline", type=Path, help="用于迁移和同负载对比的旧版运行包")
+    args = parser.parse_args()
+    if not __debug__:
+        parser.error("验收须启用 Python 断言")
+    if args.baseline:
+        if not args.baseline.is_file():
+            parser.error("找不到旧版运行包")
+        os.environ["MODEL_UI_QUALITY_BASELINE"] = str(args.baseline.resolve())
+    if __package__:
+        return execute(args.suite, args.report)
+
+    # 兼容原有的按文件运行方式。只在当前命令中绑定本仓库的 tests 包，
+    # 不依赖调用者所在目录，也不让同名第三方包影响用例发现。
+    from unittest.mock import patch
+    spec = spec_from_file_location("tests", Path(__file__).with_name("__init__.py"))
+    package = module_from_spec(spec)
+    with patch.dict(sys.modules, {"tests": package}):
+        spec.loader.exec_module(package)
+        return execute(args.suite, args.report)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
