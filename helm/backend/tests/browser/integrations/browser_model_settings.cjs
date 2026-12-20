@@ -94,15 +94,16 @@ async function checkWorkflowMode(page,llm){
   config.format="structured";
   await load();
   assert.equal(await mode.inputValue(),"strict");
-  assert(await policy.locator("option[value=receipt]").isDisabled());
-  assert(!await policy.locator("option[value=required]").isDisabled());
+  // 标签内的 option 在部分 Playwright 版本会被定位到父级 select，直接核对选项本身。
+  assert(await policy.locator("option[value=receipt]").evaluate(option=>option.disabled));
+  assert(!await policy.locator("option[value=required]").evaluate(option=>option.disabled));
   config.format=oldFormat;
   delete config.agentRole;
   config.backupModelId="qwen/other";
   await load();
   assert.equal(await mode.inputValue(),"strict");
   assert.equal(await backup.inputValue(),"qwen/other");
-  assert(await backup.locator('option[value="qwen/other"]').isDisabled());
+  assert(await backup.locator('option[value="qwen/other"]').evaluate(option=>option.disabled));
   assert.equal((await saved()).backupModelId,"qwen/other");
   await backup.selectOption("");
   assert(!Object.hasOwn(await saved(),"backupModelId"));
@@ -158,7 +159,7 @@ async function checkToolPolicy(page,llm,saved,config,load){
   assert.match(await page.locator("#toast").innerText(),/改为自动/);
   await tools.last().click();
   assert.equal((await saved()).mcpTools.length,2);
-  assert(await policy.locator("option[value=receipt]").isDisabled());
+  assert(await policy.locator("option[value=receipt]").evaluate(option=>option.disabled));
   await tools.last().click();
   await policy.selectOption("receipt");
   await dialog.waitFor();
