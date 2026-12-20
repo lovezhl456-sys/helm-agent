@@ -14,14 +14,14 @@
 
 ## 先试运行纯 Python 样例
 
-在 `helm/backend` 目录运行以下两个命令，不需要模型密钥、数据库或已启动的服务。
+下文命令均从 `helm/backend` 运行。从仓库根目录进入时，先执行 `cd helm/backend`。示例测试按 Python 包运行，不需要模型密钥、数据库或已启动的服务。
 
 ```sh
-python3 -B tests/mobility_routing.py
-python3 -B tests/mobility_sessions.py
+python3 -B -m tests.suites.mobility.mobility_routing
+python3 -B -m tests.suites.mobility.mobility_sessions
 ```
 
-第一组核对策略和即将发布到函数中心的 Python 源码。第二组核对跨轮对话能否承接前一轮的子流程与回执。可查看 [取消策略](cancel.py)、[报价确认](confirmation.py) 和 [历史记录](turns.py)。
+[选路用例](../../tests/suites/mobility/mobility_routing.py)核对策略和即将发布到函数中心的 Python 源码。[连续会话用例](../../tests/suites/mobility/mobility_sessions.py)核对跨轮对话能否承接前一轮的子流程与回执。两组都通过[示例加载器](../../tests/support/mobility.py)读取本目录的脚本。可查看 [取消策略](cancel.py)、[报价确认](confirmation.py) 和 [历史记录](turns.py)。
 
 ## 对接已有的隔离演示实例
 

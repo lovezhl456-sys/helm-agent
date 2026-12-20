@@ -29,7 +29,7 @@ def unique_routes(entries):
 
 class DocumentationTest(unittest.TestCase):
     def test_quality_routes(self):
-        source = (JAVA / "QualityApi.java").read_text()
+        source = (JAVA / "quality/QualityApi.java").read_text()
         handlers = HANDLER.findall(source)
         # 类级 RequestMapping 只声明公共前缀，无操作编号。
         self.assertEqual(MAPPING.findall(source), ["Request", *(h[0] for h in handlers)],
@@ -49,14 +49,14 @@ class DocumentationTest(unittest.TestCase):
         self.assertDictEqual(actual, unique_routes(documented))
 
     def test_quality_prefix_and_trusted_operations(self):
-        prefix = re.search(r'\bPREFIX\s*=\s*"([^"]+)"', (JAVA / "Application.java").read_text())
-        suffix = re.search(r'@RequestMapping\(Application.PREFIX\s*\+\s*"([^"]+)"\)',
-                           (JAVA / "QualityApi.java").read_text())
+        prefix = re.search(r'\bPREFIX\s*=\s*"([^"]+)"', (JAVA / "core/ServerSettings.java").read_text())
+        suffix = re.search(r'@RequestMapping\(ServerSettings.PREFIX\s*\+\s*"([^"]+)"\)',
+                           (JAVA / "quality/QualityApi.java").read_text())
         reference = CONTRACT.read_text()
-        self.assertIsNotNone(prefix, "请核对 Application.PREFIX")
+        self.assertIsNotNone(prefix, "请核对 ServerSettings.PREFIX")
         self.assertIsNotNone(suffix, "请核对 QualityApi 的类级映射")
         self.assertIn(f"`{prefix[1]}{suffix[1]}`", reference)
-        policy = (JAVA / "QualityAccess.java").read_text()
+        policy = (JAVA / "quality/QualityAccess.java").read_text()
         private = re.search(r"\bPRIVATE\s*=\s*Set\.of\(([^)]+)\)", policy)
         self.assertIsNotNone(private, "请核对 QualityAccess.PRIVATE")
         signed = {int(m[1]) for row in reference.splitlines()

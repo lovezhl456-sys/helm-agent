@@ -26,15 +26,18 @@ Helm 的默认入口只在本机提供服务。单人模式信任能访问该入
 
 ## 提交前核对
 
-从仓库根目录检查待提交文件。公开输入检查器读取 Git 索引中的完整文件。修改后重新暂存相关文件，再运行检查。
+从仓库根目录检查待提交文件。公开输入检查器读取 Git 索引中的完整文件。静态服务器会发布整个 `helm/frontend/` 构建目录，禁止将凭据、测试回执或内部文档放进页面模块和共享组件目录。修改后重新暂存相关文件，再运行检查。
 
 ~~~sh
 git diff --cached --stat
 git diff --cached --check
+python3 -B helm/deploy/check-layout.py --require-tracked
 python3 -B .github/scripts/test_public.py
 python3 -B .github/scripts/check_public.py
 python3 -B helm/backend/deploy/ci_inputs.py
 ~~~
+
+[布局检查](helm/deploy/check-layout.py)验证本地引用范围和镜像输入。静态检查能识别写在源码中的确定路径。按变量拼接的路径还需在浏览器中检查实际请求。排查模型或工具授权时，核对[团队访问检查](helm/backend/src/main/java/local/modelui/access/TeamAccess.java)和[受信来源校验](helm/backend/src/main/java/local/modelui/quality/QualityAccess.java)。
 
 **还要检查所有待推送的提交。** 如果敏感数据出现在较早提交，删除当前文件仍可能把旧内容公开。先查看提交列表、文件范围和作者邮箱，必要时在本机用脱敏扫描器检查整个提交范围。
 

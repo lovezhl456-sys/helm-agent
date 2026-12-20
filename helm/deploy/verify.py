@@ -3,6 +3,7 @@ import argparse
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
+from importlib.util import module_from_spec, spec_from_file_location
 import json
 import os
 from pathlib import Path
@@ -16,8 +17,19 @@ import tempfile
 import time
 
 BACKEND = Path(__file__).resolve().parents[1] / "backend"
-sys.path.insert(0, str(BACKEND / "deploy"))
-import ci
+
+
+def load_ci():
+    # verify.py 和 ci.py 也支持单独从命令行执行，固定读取当前检出的作业定义。
+    spec = spec_from_file_location("helm_backend_ci", BACKEND / "deploy/ci.py")
+    if spec is None or spec.loader is None:
+        raise ImportError("找不到 Helm 后端 CI 定义")
+    module = module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+ci = load_ci()
 
 REPORT = BACKEND / "target/verify"
 CASES = {
@@ -38,6 +50,20 @@ EXTRAS = {"mysql": "本机 Docker 与已缓存的 MySQL 8.4", "browser": "Node.j
 PY = tuple(ci.PYTHON)
 
 
+def script_path(command):
+    """保留检查 ID 和仓内源码路径。执行方式可以是模块、脚本或 Node 命令。"""
+    if command[:len(PY)] != PY:
+        return command[1]
+    args = command[len(PY):]
+    if args[0] == "-m":
+        return args[1].replace(".", "/") + ".py"
+    return args[0]
+
+
+def module_command(name, *args):
+    return tuple(ci.test_module(name, *args))
+
+
 @dataclass(frozen=True)
 class Check:
     key: str
@@ -48,28 +74,39 @@ class Check:
 
     @property
     def source(self):
-        return self.command[len(PY)] if self.command[:len(PY)] == PY else self.command[1]
+        return script_path(self.command)
 
 
 def catalog():
     # 只使用这里声明的参数和仓库现有 CI 任务。报告与命令行不能传入脚本、地址或任意命令。
+    cli = "suites.contracts.verify_cli_test"
+    ops = "suites.operations.phase1_"
     yield Check("quick", "审批、变量、指标、冲突评分与深检证据", ("R01", "R02", "R03", "R04", "R05"),
-                (*PY, "tests/verify_cli_test.py", "--probe", "quick"))
+                module_command(cli, "--probe", "quick"))
     for case, task in {
-        "R01": "phase1_conversation.py approvals", "R02": "phase1_conversation.py aliases",
-        "R03": "phase1_quality.py metrics", "R04": "phase1_quality.py scores", "R05": "phase1_quality.py proof",
-        "R06": "phase1_conversation.py turns", "R07": "verify_cli_test.py --probe dependencies",
-        "R08": "verify_cli_test.py --probe draft", "R09": "verify_cli_test.py --probe identifiers",
-        "R10": "phase1_resources.py --only evidence", "R11": "verify_cli_test.py --probe queues",
-        "R12": "verify_cli_test.py --probe retention", "R13": "phase1_quality.py scope knowledge",
-        "R14": "phase1_resources.py --only retry", "R15": "verify_cli_test.py --probe bytes",
-        "R16": "verify_cli_test.py --probe semantic", "R17": "phase1_trace.py",
+        "R01": (ops + "conversation", "approvals"),
+        "R02": (ops + "conversation", "aliases"),
+        "R03": (ops + "quality", "metrics"),
+        "R04": (ops + "quality", "scores"),
+        "R05": (ops + "quality", "proof"),
+        "R06": (ops + "conversation", "turns"),
+        "R07": (cli, "--probe", "dependencies"),
+        "R08": (cli, "--probe", "draft"),
+        "R09": (cli, "--probe", "identifiers"),
+        "R10": (ops + "resources", "--only", "evidence"),
+        "R11": (cli, "--probe", "queues"),
+        "R12": (cli, "--probe", "retention"),
+        "R13": (ops + "quality", "scope", "knowledge"),
+        "R14": (ops + "resources", "--only", "retry"),
+        "R15": (cli, "--probe", "bytes"),
+        "R16": (cli, "--probe", "semantic"),
+        "R17": (ops + "trace",),
     }.items():
         extra = {"R16": ("bge",), "R17": ("browser",)}.get(case, ())
-        yield Check(case, CASES[case], (case,), (*PY, *("tests/"+task).split()), extra)
+        yield Check(case, CASES[case], (case,), module_command(*task), extra)
     for case, name in (("R08", "draft_coverage"), ("R08", "draft_order"), ("R11", "waiting"), ("R12", "retention_events"),
                        ("R12", "retention_reviews"), ("R13", "promotion_chain")):
-        yield Check(case+"-"+name, CASES[case], (case,), (*PY, "tests/phase1_"+name+".py"))
+        yield Check(case+"-"+name, CASES[case], (case,), module_command(ops + name))
     links = {
         "conversation": "R01 R02 R06", "conversation_ui": "R01 R02", "quality": "R03 R04 R05 R13",
         "draft": "R07 R08", "draft_order": "R01 R08", "draft_coverage": "R08", "operations": "R11 R12", "waiting": "R11",
@@ -79,7 +116,7 @@ def catalog():
     for job in ci.JOBS:
         for raw in ci.tasks(job):
             cmd = tuple(raw)
-            script = cmd[len(PY)] if cmd[:len(PY)] == PY else cmd[1]
+            script = script_path(cmd)
             name = Path(script).stem
             needs = []
             if "--mysql" in cmd or job == "mysql":
@@ -105,7 +142,7 @@ def catalog():
                     if section == "review_runtime":
                         extra = ("node",)
                     yield Check(f"ci.{job}.{section}", f"{job} / {section}", (),
-                                (*PY, script, "--suite", section), tuple(needs)+extra)
+                                module_command("quality_acceptance", "--suite", section), tuple(needs)+extra)
                 continue
             cases = tuple(links.get(name.removeprefix("phase1_"), "").split())
             if job == "native" and name == "phase1_resources":
@@ -115,7 +152,7 @@ def catalog():
             yield Check(f"ci.{job}.{name}", f"{job} / {name}", cases, cmd, tuple(needs))
             if name == "mysql_quality" and "--portable" in cmd:
                 yield Check("ci.mysql.repair", "MySQL / Jep 联合修复", (),
-                            (*PY, script, "repair"), ("native", "mysql"))
+                            module_command("suites.mysql.mysql_quality", "repair"), ("native", "mysql"))
 
 
 def selection(mode, cases, registry):
@@ -146,7 +183,7 @@ def previous(registry):
 
 def env_for_tests():
     # 避免沿用外部服务、模型配置、认证令牌、代理以及生产 Compose 项目。
-    allowed = ("HOME", "PATH", "LANG", "LC_ALL", "JAVA_HOME", "PYTHONPATH", "PYTHONDONTWRITEBYTECODE",
+    allowed = ("HOME", "PATH", "LANG", "LC_ALL", "JAVA_HOME", "PYTHONDONTWRITEBYTECODE",
                "TMPDIR", "TEMP", "TMP", "NODE_PATH", "PLAYWRIGHT_BROWSERS_PATH", "CHROME", "HELM_TEST_MYSQL_IMAGE")
     env = {k: v for k, v in ci.prepare().items() if k in allowed}
     # 浏览器依赖可在当前检出预置一次，不扫描全机 npm 缓存，也不自动下载。
@@ -241,7 +278,7 @@ def run(check, env):
     if result.returncode == 0:
         return "passed", ""
     # 只解析仓内测试文件和行号，不回显异常、数据、日志或服务器响应。
-    frames = re.findall(rb'File "[^"\n]*/(tests/[A-Za-z0-9_]+\.py)", line (\d{1,6})', result.stdout)
+    frames = re.findall(rb'File "[^"\n]*/(tests/(?:[A-Za-z0-9_]+/)*[A-Za-z0-9_]+\.py)", line (\d{1,6})', result.stdout)
     location = ""
     for path, number in reversed(frames):
         if (BACKEND / path.decode()).is_file():
@@ -249,7 +286,7 @@ def run(check, env):
             break
     # 桌面断言在 Node 里执行，单报 Python 的 subprocess.run 行号无法定位操作。
     # 只保留真实存在的仓内脚本和行号，绝不带出请求参数、绝对路径或报错原文。
-    script_frames = re.findall(rb"(?m)^[ \t]+at [^\r\n]*?/(tests/[A-Za-z0-9_]+\.cjs):(\d{1,6}):\d{1,6}\)?[ \t]*\r?$", result.stdout)
+    script_frames = re.findall(rb"(?m)^[ \t]+at [^\r\n]*?/(tests/(?:[A-Za-z0-9_]+/)*[A-Za-z0-9_]+\.cjs):(\d{1,6}):\d{1,6}\)?[ \t]*\r?$", result.stdout)
     for path, number in script_frames:
         if (BACKEND / path.decode()).is_file():
             location = "，"+path.decode()+" 第 "+number.decode()+" 行"+location

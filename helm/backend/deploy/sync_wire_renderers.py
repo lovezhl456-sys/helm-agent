@@ -43,7 +43,7 @@ geometry = (section(geometry, "export const NS=", "export function port") +
             geometry[geometry.index("export function curve"):]).replace("export ", "")
 
 parts = [
-    "// 来源：Wire Lab。由 helm/backend/deploy/sync_wire_renderers.py 同步，来源声明与许可证见 wire-licenses/。",
+    "// 来源：Wire Lab。由 helm/backend/deploy/sync_wire_renderers.py 同步，来源声明与许可证见 helm/frontend/wire-licenses/。",
     '(function () {\n"use strict";',
     arc, bezier, geometry, sampling,
     "const routedPath=(()=>{", routing, "return routedPath;})();",
@@ -54,7 +54,9 @@ parts = [
     "const hands = (()=>{", hand, "return {build,glove,clasp,shine};\n})();",
     "window.WireLabRenderers={createArcPainter,stardust,merkabaBeads,cometTrails,hands,makeCables,makePlayground,routedPath,curve,cableBase,sampledPath,arcPath,measurePath,overlaps,nearestPoint,crosses,openInsertionSpace};\n})();\n",
 ]
-(target / "wire-renderers.js").write_text("\n".join(parts))
+renderer = target / "shared" / "canvas" / "wire-renderers.js"
+renderer.parent.mkdir(parents=True, exist_ok=True)
+renderer.write_text("\n".join(parts))
 licenses = target / "wire-licenses"
 licenses.mkdir(exist_ok=True)
 for name in ("AEMOTION-LICENSE.txt", "XYFLOW-LICENSE.txt"):

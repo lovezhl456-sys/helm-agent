@@ -14,29 +14,29 @@
     }
     try { document.documentElement.dataset.theme = localStorage.getItem("model-ui-theme") || (matchMedia("(prefers-color-scheme:dark)").matches ? "dark" : "light"); } catch {}
   </script>
-  <link rel="stylesheet" href="./styles.css?v=95f4bce4f1">
-  <link rel="stylesheet" href="./scenarios.css">
-  <link rel="stylesheet" href="./canvas.css?v=010-2">
-  <link rel="stylesheet" href="./canvas-controls.css?v=491189c030">
-  <script defer src="./catalog.js?v=9524425578"></script>
-  <script defer src="./edge-routes.js?v=review-16"></script><script defer src="./workflow.js?v=bdf01f194c"></script>
-  <script defer src="./execution-path.js"></script><script defer src="./wire-renderers.js"></script><script defer src="./wire-effects.js"></script><script defer src="./wire-edit.js"></script>
-  <script defer src="./canvas-instruments.js"></script><script defer src="./canvas-controls.js?v=e7303e0136"></script>
-  <script defer src="./canvas-instances.js"></script><script defer src="./canvas.js?v=1bd541f630"></script>
-  <script defer src="./run-debugger.js?v=858e193014"></script>
-  <script defer src="./backend-client.js?v=2881feb0a5"></script>
-<link rel="stylesheet" href="./model-evidence.css?v=647a3a19b8"><script defer src="./model-evidence.js?v=fa32a33520"></script>
-  <script defer src="./workspace-api.js?v=a64ae9e7f9"></script>
-  <script defer src="./managed-editor.js?v=ac7a97b019"></script>
-  <link rel="stylesheet" href="./authoring.css?v=2e15bec84e">
-  <script defer src="./authoring.js?v=8621c8d97f"></script>
-  <link rel="stylesheet" href="./template-check.css?v=bed4dbe8bb"><script defer src="./template-check.js?v=f1baa6515a"></script><script defer src="./scenario-picker.js?v=010"></script>
-  <link rel="stylesheet" href="./node-assets.css?v=013"><script defer src="./node-assets.js?v=ce5cf4c20a"></script>
-  <link rel="stylesheet" href="./tool-rules/editor.css?v=d0e2aa16b2"><script defer src="./tool-rules/editor.js?v=d6d578dbbd"></script>
-  <link rel="stylesheet" href="./helm-nav.css?v=235d202071"><script defer src="./helm-nav.js?v=73dcc1b87f"></script>
-<script defer src="./dialog-focus.js?v=f4abbffca2"></script>
-<script defer src="./app.js?v=6269e20ebd"></script>
-<link rel="stylesheet" href="./agent-resource.css?v=63f56c2177"></head>
+  <link rel="stylesheet" href="./shared/workspace/styles.css?v=95f4bce4f1">
+  <link rel="stylesheet" href="./shared/workflow/scenarios.css">
+  <link rel="stylesheet" href="./shared/canvas/canvas.css?v=010-2">
+  <link rel="stylesheet" href="./features/canvas/canvas-controls.css?v=491189c030">
+  <script defer src="./shared/workflow/catalog.js?v=9524425578"></script>
+  <script defer src="./shared/workflow/edge-routes.js?v=review-16"></script><script defer src="./shared/workflow/workflow.js?v=bdf01f194c"></script>
+  <script defer src="./shared/workflow/execution-path.js"></script><script defer src="./shared/canvas/wire-renderers.js"></script><script defer src="./shared/canvas/wire-effects.js"></script><script defer src="./shared/canvas/wire-edit.js"></script>
+  <script defer src="./features/canvas/canvas-instruments.js"></script><script defer src="./features/canvas/canvas-controls.js?v=98caa08e46"></script>
+  <script defer src="./shared/canvas/canvas-instances.js"></script><script defer src="./shared/canvas/canvas.js?v=6de8b9ed55"></script>
+  <script defer src="./features/canvas/run-debugger.js?v=858e193014"></script>
+  <script defer src="./shared/api/backend-client.js?v=2881feb0a5"></script>
+<link rel="stylesheet" href="./shared/model/model-evidence.css?v=647a3a19b8"><script defer src="./shared/model/model-evidence.js?v=fa32a33520"></script>
+  <script defer src="./shared/api/workspace-api.js?v=a64ae9e7f9"></script>
+  <script defer src="./features/canvas/managed-editor.js?v=ac7a97b019"></script>
+  <link rel="stylesheet" href="./shared/resources/authoring.css?v=2e15bec84e">
+  <script defer src="./features/canvas/authoring.js?v=8621c8d97f"></script>
+  <link rel="stylesheet" href="./shared/workflow/template-check.css?v=bed4dbe8bb"><script defer src="./shared/workflow/template-check.js?v=f1baa6515a"></script><script defer src="./shared/workflow/scenario-picker.js?v=010"></script>
+  <link rel="stylesheet" href="./features/canvas/node-assets.css?v=013"><script defer src="./features/canvas/node-assets.js?v=ce5cf4c20a"></script>
+  <link rel="stylesheet" href="./features/tool-rules/editor.css?v=d0e2aa16b2"><script defer src="./features/tool-rules/editor.js?v=d6d578dbbd"></script>
+  <link rel="stylesheet" href="./shared/workspace/helm-nav.css?v=235d202071"><script defer src="./shared/workspace/helm-nav.js?v=73dcc1b87f"></script>
+<script defer src="./shared/workspace/dialog-focus.js?v=f4abbffca2"></script>
+<script defer src="./features/canvas/app.js?v=6269e20ebd"></script>
+<link rel="stylesheet" href="./shared/resources/agent-resource.css?v=63f56c2177"></head>
 <body>
   <a class="skip" href="#stage">跳到工作流画布</a>
   <header class="app-bar">

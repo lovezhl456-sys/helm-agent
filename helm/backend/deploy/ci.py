@@ -26,61 +26,67 @@ def prepare():
         env["JAVA_HOME"] = str(ROOT/"target/java-toolchain/jdk")
     if env.get("JAVA_HOME"):
         env["PATH"] = env["JAVA_HOME"] + "/bin" + os.pathsep + env["PATH"]
-    env["PYTHONPATH"] = str(ROOT/"tests")
+    # 所有测试都从 backend 通过 -m 运行，避免加载终端额外指定的同名模块。
+    env.pop("PYTHONPATH", None)
     return env
+
+
+def test_module(module, *args):
+    """在 backend 目录执行仓内模块，避免将每个用例目录加入包搜索路径。"""
+    return [*PYTHON, "-m", "tests." + module, *args]
 
 
 def tasks(job):
     if job == "implementation":
-        yield PYTHON + ["tests/ci_inputs_test.py"]
-        yield PYTHON + ["../deploy/toolcall-source.py"]
-        yield PYTHON + ["tests/fixture_isolation.py"]
-        yield PYTHON + ["tests/model_settings.py"]
-        yield PYTHON + ["tests/tool_call_compat.py"]
-        yield PYTHON + ["tests/tool_execution.py"]
-        yield PYTHON + ["tests/verify_cli_test.py"]
-        yield PYTHON + ["tests/verify_cli_test.py","--probe","quick"]
-        yield PYTHON + ["tests/runtime_acceptance.py","deploy/java-test-service.sh","proxy"]
+        yield test_module("suites.contracts.ci_inputs_test")
+        yield [*PYTHON, "../deploy/toolcall-source.py"]
+        yield test_module("suites.contracts.fixture_isolation")
+        yield test_module("suites.integrations.model_settings")
+        yield test_module("suites.integrations.tool_call_compat")
+        yield test_module("suites.integrations.tool_execution")
+        yield test_module("suites.contracts.verify_cli_test")
+        yield test_module("suites.contracts.verify_cli_test", "--probe", "quick")
+        yield test_module("suites.execution.runtime_acceptance", "deploy/java-test-service.sh", "proxy")
         yield ["sh", "deploy/check.sh", "--implementation"]
-        yield PYTHON + ["tests/run_capacity.py"]
-        yield PYTHON + ["tests/team_matrix.py"]
-    if job == "quality":
-        yield PYTHON + ["tests/quality_acceptance.py", "--suite", "portable", "--report", "target/ci-quality.json"]
-    if job == "mysql":
-        for name in ("mysql_contracts", "mysql_quality", "team_matrix", "run_capacity", "tool_execution"):
-            flags = [] if name.startswith("mysql_") else ["--mysql"]
-            if name == "mysql_quality" and platform.system() == "Linux":
-                flags = ["--portable"]
-            yield PYTHON + [f"tests/{name}.py", *flags]
-    if job == "phase1":
-        yield ["node","tests/browser_fixture_scope_test.cjs"]
+        yield test_module("suites.execution.run_capacity")
+        yield test_module("suites.team.team_matrix")
+    elif job == "quality":
+        yield test_module("quality_acceptance", "--suite", "portable", "--report", "target/ci-quality.json")
+    elif job == "mysql":
+        yield test_module("suites.mysql.mysql_contracts")
+        flags = ["--portable"] if platform.system() == "Linux" else []
+        yield test_module("suites.mysql.mysql_quality", *flags)
+        yield test_module("suites.team.team_matrix", "--mysql")
+        yield test_module("suites.execution.run_capacity", "--mysql")
+        yield test_module("suites.integrations.tool_execution", "--mysql")
+    elif job == "phase1":
+        yield ["node", "tests/browser/support/browser_fixture_scope_test.cjs"]
         for name, flags in [
             ("conversation", []), ("conversation_ui", []), ("quality", ["--browser"]),
             ("draft", ["--browser"]), ("draft_coverage", []), ("draft_order", []), ("operations", []),
-            ("waiting", ["--browser"]),
-            ("retention_events", []), ("retention_reviews", []), ("promotion_chain", []),
-            ("resources", ["--desktop"])
+            ("waiting", ["--browser"]), ("retention_events", []), ("retention_reviews", []),
+            ("promotion_chain", []), ("resources", ["--desktop"]),
         ]:
-            yield PYTHON + [f"tests/phase1_{name}.py", "--mysql", *flags]
-        yield PYTHON + ["tests/phase1_trace.py"]
-        yield PYTHON + ["tests/quality_aftercare_matrix.py", "--mysql"]
-    if job == "versions":
-        for suite in ("versions","lifecycle","desktop"):
-            yield PYTHON + [f"tests/phase2_{suite}.py","--mysql"]
-    if job == "product":
-        yield PYTHON + ["tests/model_settings.py", "--browser"]
-        yield PYTHON + ["tests/product_directory.py"]
-        yield PYTHON + ["tests/product_canvas.py"]
-        yield PYTHON + ["tests/agent_editor_recovery.py", "--mysql"]
-        yield PYTHON + ["tests/product_actions.py", "--mysql"]
-        yield PYTHON + ["tests/product_canvas_continuity.py"]
-        yield PYTHON + ["tests/product_desktop.py"]
-        yield PYTHON + ["tests/product_forms.py"]
-        yield PYTHON + ["tests/product_governance.py", "--mysql", "--browser"]
-    if job == "native":
-        yield PYTHON + ["tests/functions_acceptance.py", "deploy/java-test-service.sh"]
-        yield PYTHON + ["tests/phase1_resources.py", "--only", "jep"]
-        yield PYTHON + ["tests/quality_acceptance.py", "--suite", "us4", "--report", "target/ci-us4.json"]
+            yield test_module("suites.operations.phase1_" + name, "--mysql", *flags)
+        yield test_module("suites.operations.phase1_trace")
+        yield test_module("suites.quality.quality_aftercare_matrix", "--mysql")
+    elif job == "versions":
+        for suite in ("versions", "lifecycle", "desktop"):
+            yield test_module("suites.versions.phase2_" + suite, "--mysql")
+    elif job == "product":
+        yield test_module("suites.integrations.model_settings", "--browser")
+        yield test_module("suites.desktop.product_directory")
+        yield test_module("suites.desktop.product_canvas")
+        yield test_module("suites.agents.agent_editor_recovery", "--mysql")
+        yield test_module("suites.desktop.product_actions", "--mysql")
+        yield test_module("suites.desktop.product_canvas_continuity")
+        yield test_module("suites.desktop.product_desktop")
+        yield test_module("suites.desktop.product_forms")
+        yield test_module("suites.desktop.product_governance", "--mysql", "--browser")
+    elif job == "native":
+        yield test_module("suites.integrations.functions_acceptance", "deploy/java-test-service.sh")
+        yield test_module("suites.operations.phase1_resources", "--only", "jep")
+        yield test_module("quality_acceptance", "--suite", "us4", "--report", "target/ci-us4.json")
 
 
 def build(env):
@@ -103,7 +109,7 @@ def main():
         parser.error("native 需要 macOS Jep 沙箱，Linux 请分别运行其余作业，并在 macOS 运行 native")
     subprocess.run(PYTHON + [str(PROJECT/"deploy/check-layout.py")] +
                    (["--require-tracked"] if args.tracked else []),cwd=REPO,env=env,check=True)
-    paths = ["--","helm",".github/workflows/helm-ci.yml",".gitignore",".dockerignore","README.md"]
+    paths = ["--","helm",".github/workflows/helm-ci.yml",".gitignore",".dockerignore","AGENTS.md","README.md","SECURITY.md"]
     diffs = [[], ["--cached"]]
     if args.tracked and subprocess.run(["git","rev-parse","-q","--verify","HEAD^"],cwd=REPO,
                                        stdout=subprocess.DEVNULL,env=env).returncode==0:

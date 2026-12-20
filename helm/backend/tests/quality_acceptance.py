@@ -9,6 +9,39 @@ groups={'all':names+review,'review':review+browser,'full':names+review+browser+[
 # Linux 宿主没有容器中的 Jep 进程。us4 由独立 macOS 作业执行，不能降级到无隔离 Python。
 groups['portable']=[case for case in groups['full'] if case!='us4']
 
+# 保留命令行的验收编号，脚本名称按实际业务职责组织。
+MODULES = {
+    "foundation": "tests.suites.quality.quality_foundation",
+    "us1": "tests.suites.quality.requests",
+    "us2": "tests.suites.quality.inspection",
+    "us3": "tests.suites.quality.outcomes",
+    "us4": "tests.suites.quality.repairs",
+    "us5": "tests.suites.quality.replay",
+    "us6": "tests.suites.quality.admission",
+    "us7": "tests.suites.quality.experiments",
+    "us8": "tests.suites.quality.metrics",
+    "chain": "tests.suites.quality.quality_chain",
+    "faults": "tests.suites.quality.quality_faults",
+    "load": "tests.suites.quality.quality_load",
+    "partner_contract": "tests.suites.quality.quality_partner_contract",
+    "provider_evidence": "tests.suites.quality.provenance.quality_provider_evidence",
+    "responses": "tests.suites.quality.provenance.quality_responses",
+    "responses_replay": "tests.suites.quality.provenance.quality_responses_replay",
+    "missing_input": "tests.suites.quality.quality_missing_input",
+    "stage_safety": "tests.suites.quality.provenance.quality_stage_safety",
+    "outcome_evidence": "tests.suites.quality.provenance.quality_outcome_evidence",
+    "tool_evidence": "tests.suites.quality.provenance.quality_tool_evidence",
+    "knowledge_evidence": "tests.suites.quality.provenance.quality_knowledge_evidence",
+    "review_control": "tests.suites.quality.review.quality_review_control",
+    "review_integrity": "tests.suites.quality.review.quality_review_integrity",
+    "review_runtime": "tests.suites.quality.review.quality_review_runtime",
+    "review_knowledge": "tests.suites.quality.review.quality_review_knowledge",
+    "review_desktop": "tests.suites.quality.review.quality_review_desktop",
+    "review_control_ui": "tests.suites.quality.review.quality_review_control_ui",
+    "desktop": "tests.suites.quality.quality_desktop",
+}
+
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('--suite',choices=names+review+browser+['desktop']+list(groups),default='all')
@@ -22,7 +55,7 @@ def main():
     for name in groups.get(args.suite,[args.suite]):
         start=time.monotonic()
         try:
-            mod=importlib.import_module('quality_'+name)
+            mod = importlib.import_module(MODULES[name])
             output=mod.run()
             results[name]={'passed':True,'seconds':round(time.monotonic()-start,2),'details':output}
         except Exception as error:

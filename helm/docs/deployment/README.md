@@ -28,7 +28,7 @@
 - **容器内**按 [pom.xml](../../backend/pom.xml) 构建 Java 21 主服务。[后端镜像](../../deploy/backend.Dockerfile)只对调用 Python 的 Jep 函数 worker 使用 `javac --release 17`。两者均用镜像中的 Java 21 运行。Docker 构建无需宿主机安装 JDK 或 Maven。
 - **构建网络**需能访问基础镜像、系统软件源、Maven、Python 包源和 Hugging Face。构建按固定摘要校验 BGE 模型和分词器。运行本地知识检索无需调用外部模型。
 
-请从**未载入其他部署环境变量**的新终端开始。所有命令都使用仓库内的 `helm/` 目录作为当前目录。运行前检查该目录中没有会被 Compose 自动载入的个人 `.env`。
+请从**未载入其他部署环境变量**的新终端开始。第 1 节先从仓库根目录进入 `helm/`，后续命令均在该目录执行。运行前检查该目录中没有会被 Compose 自动载入的个人 `.env`。
 
 ## 1. 从干净提交构建
 
@@ -44,7 +44,7 @@ python3 -B deploy/release.py --sources
 python3 -B -m unittest discover -s deploy/tests
 ```
 
-`--sources` 核对 Git 提交、目录布局及构建输入，无需本地镜像或清单。单测核对接口文档、验收命令与首装脚本，首装测试使用 Docker 替身。任何命令失败时先处理错误，勿继续执行后续步骤。
+`--sources` 核对 Git 提交、目录布局及构建输入，无需本地镜像或清单。单测核对前端资源、接口文档、验收命令与首装脚本，首装测试使用 Docker 替身。任何命令失败时先处理错误，勿继续执行后续步骤。
 
 以下拉取命令用于**首次构建**。可通过 `HELM_NGINX_IMAGE`、`HELM_MYSQL_IMAGE`、`HELM_MAVEN_IMAGE`、`HELM_JRE_IMAGE`、`HELM_PYTHON_IMAGE`、`HELM_PYTHON_BUILD_IMAGE` 指向受信任的仓库与固定摘要。若基础镜像已按指定引用预置在本机，可跳过拉取。首装时 nginx 和 mysql 必须可按仓库摘要引用。
 
@@ -72,6 +72,10 @@ python3 -B deploy/release.py --strict
 [构建脚本](../../deploy/release.py)从 Git 提交导出干净上下文，通过根目录 [.dockerignore](../../../.dockerignore) 限定构建输入。生成的本地镜像标签含镜像 ID 前缀。脚本核对应用镜像的修订、静态文件、后端 JAR、知识模型与编码器，并将清单写入 `helm/deploy/release.json`。该文件含本机镜像信息，已排除在 Git 外。不要把清单或私有目录提交到仓库。
 
 `--strict` 会启动短时的无网络容器读取镜像内容，检查提交、构建输入、应用镜像 ID 和载荷。它不操作业务数据库。构建过程跳过 Maven 测试，另见[验证指南](../verification.md)。每次重建前保留仍在使用的旧清单和镜像，便于回退。
+
+### 目录调整后确认镜像内容
+
+[前端镜像](../../deploy/frontend.Dockerfile)保留页面地址与资源子目录。[后端镜像](../../deploy/backend.Dockerfile)仍构建一份服务包。移动文件后如果提示「构建输入被 .dockerignore 排除」，请对照[模块架构](../architecture.md)核对目标目录和文件类型，按需补充精确的构建规则，避免把配置或测试目录一起打包。在 `helm/` 执行 `python3 -B deploy/check-layout.py --require-tracked`，确认新文件已加入 Git 索引。提交后再按本节重建和核验镜像。
 
 ## 2. 只为新实例准备一次配置
 
@@ -129,6 +133,8 @@ docker compose port nginx 8080
 3. 建一个测试知识库，添加一条 FAQ，等索引就绪后执行试检索。核对命中的条目与来源。
 4. 在新建的演练实例中，按[日常停启与恢复](#日常停启与恢复)停启服务，再回查同一批请求和 FAQ。只有两者均能读回才算通过本次持久化检查。
 
+部署新前端后，另外打开「运行监控 → 执行日志」，在一条已完成的测试请求上展开运行画布。再打开「会话记录」。这两处会按需加载额外脚本，可用来发现只在子路径挂载或部分资源缺失时才出现的错误。打开历史记录无需再次发起业务调用。
+
 ## 5. 配置模型和外部调用
 
 默认 `HELM_ALLOWED_ORIGINS` 为空。使用真实模型、MCP 或 HTTP API 前，只授权必要的目标来源。实际调用会把相应输入发送到选定服务，可能产生费用。
@@ -162,8 +168,8 @@ else:
 PYTHON
 ```
 
-- [读取逻辑](../../backend/src/main/java/local/modelui/ProvidersConfig.java)按上表选择配置文件。供应商密钥还有单独的优先级。若容器显式注入了 `MODEL_UI_<供应商大写名>_API_KEY`，该值优先于文件，空值也算覆盖。网页无法替换或清除该值。默认 Compose 不转发宿主机上的这些变量。
-- [模型配置接口](../../backend/src/main/java/local/modelui/ModelSettings.java)返回的 `keySource` 区分 `environment`、`file`、`none`，其中 `file` 不能区分挂载和卷内副本。页面不回显原密钥。网页保存会将合并后的配置原子写入卷，文件为 0600 的明文。私有卷及其恢复副本都应按密钥材料保护。
+- [读取逻辑](../../backend/src/main/java/local/modelui/integration/model/ProvidersConfig.java)按上表选择配置文件。供应商密钥还有单独的优先级。若容器显式注入了 `MODEL_UI_<供应商大写名>_API_KEY`，该值优先于文件，空值也算覆盖。网页无法替换或清除该值。默认 Compose 不转发宿主机上的这些变量。
+- [模型配置接口](../../backend/src/main/java/local/modelui/integration/model/ModelSettings.java)返回的 `keySource` 区分 `environment`、`file`、`none`，其中 `file` 不能区分挂载和卷内副本。页面不回显原密钥。网页保存会将合并后的配置原子写入卷，文件为 0600 的明文。私有卷及其恢复副本都应按密钥材料保护。
 - 若关闭网页编辑，服务会重新使用挂载。再次开启时仍会读取已有副本。切换维护方式前先在受控环境核对两处的端点、代理、模型和密钥。只更新原挂载可能让过期的配置在下次切换时重新生效。
 
 ### 选择维护方式并应用
@@ -249,7 +255,7 @@ docker compose ps -a
 
 1. 先完成第 1 节应用构建。为外置实例准备独立项目名、端口、仓库外 0700 私有根目录和受保护的启动配置。固定 `HELM_FRONTEND_IMAGE`、`HELM_BACKEND_IMAGE` 和 `HELM_NGINX_IMAGE` 为已核对的引用，定义 `HELM_PRIVATE_DIR`、`HELM_PORT`、`COMPOSE_PROJECT_NAME` 和 `HELM_DB_ROLE=serving`。在该实例的启动配置中持久指定 `COMPOSE_FILE` 为外置文件的绝对路径。
 2. 准备专用 MySQL 8.4 库及三个独立账号。`migrate` 负责建表和数据迁移，`serving` 有本库的查询和增删改权限，`verify` 只有查询权限。分别在同名目录中提供 `mysql.json` 和 `vault.key`，另备 `input/` 及第 2 节中的模型、来源和按需启用的团队配置。新库随机生成 32 字节密钥并用 64 位十六进制文本存储，三个角色使用同一份。已有实例使用原来的代次和密钥。
-3. 按[连接校验](../../backend/src/main/java/local/modelui/MySqlSettings.java)在各角色文件设置相同的 `host`、`port`、`database`、`generation`，分别填入角色的 `user` 和 `password`。`generation` 是 8 至 64 个字母、数字、下划线或连字符。所有角色均设 `sslMode` 为 `VERIFY_IDENTITY`，使用证书匹配的主机名。自建 CA 需在各角色目录提供可读的 PKCS12 信任库，将 `trustStore` 指向容器内路径（例如 `/run/secrets/ca.p12`），在受保护的文件中配置 `trustStorePassword`。参考[外置库隔离测试](../../backend/tests/mysql_external.py)。
+3. 按[连接校验](../../backend/src/main/java/local/modelui/persistence/MySqlSettings.java)在各角色文件设置相同的 `host`、`port`、`database`、`generation`，分别填入角色的 `user` 和 `password`。`generation` 是 8 至 64 个字母、数字、下划线或连字符。所有角色均设 `sslMode` 为 `VERIFY_IDENTITY`，使用证书匹配的主机名。自建 CA 需在各角色目录提供可读的 PKCS12 信任库，将 `trustStore` 指向容器内路径（例如 `/run/secrets/ca.p12`），在受保护的文件中配置 `trustStorePassword`。参考[外置库隔离测试](../../backend/tests/suites/mysql/mysql_external.py)。
 4. 在 `helm/` 目录加载**外置实例**的启动配置后核对服务列表。
 
 ```sh
@@ -262,7 +268,7 @@ docker compose config --services
 
 ## 旧库交接
 
-旧 SQLite 的接管会改变原服务的写入权限。先在隔离环境按[交接测试](../../backend/tests/mysql_compose.py)演练。源目录应包含版本 8 的 `workflows.sqlite3` 和内容为 `helm-handoff-v1` 的 `service.lock`。旧服务必须实际支持停写协议，请勿手工伪造标记。目标 MySQL 应为已初始化的全新代次，保持 `mode=frozen` 和 `businessWrite=false`。
+旧 SQLite 的接管会改变原服务的写入权限。先在隔离环境按[交接测试](../../backend/tests/suites/mysql/mysql_compose.py)演练。源目录应包含版本 8 的 `workflows.sqlite3` 和内容为 `helm-handoff-v1` 的 `service.lock`。旧服务必须实际支持停写协议，请勿手工伪造标记。目标 MySQL 应为已初始化的全新代次，保持 `mode=frozen` 和 `businessWrite=false`。
 
 | 阶段 | 动作与判据 |
 | --- | --- |
@@ -272,7 +278,7 @@ docker compose config --services
 | 只读验证 | 使用 `HELM_DB_ROLE=verify docker compose up -d --no-build`，再执行 `python3 -B deploy/wait-ready.py --role verify`。核对历史工作流、会话与日志，确认业务写入被拒绝 |
 | 交接写入权 | 经批准后停止核验后端，确认部署环境回到 `HELM_DB_ROLE=serving`，再执行第 3 节的 `activate` 作业和启动检查。保留旧库停写标记 |
 
-[数据库作业](../../backend/src/main/java/local/modelui/MySqlJob.java)和[源端交接逻辑](../../backend/src/main/java/local/modelui/SourceHandoff.java)会验证目标身份、冻结状态和首次业务写入。确需退回旧库时，必须先停用新写入，核对源端与目标的未决回执，确认目标仍可冻结且从未接收业务写入，再按恢复方案使用 `restore-source`。它会停用目标代次。**首笔新业务写入后只允许在当前库前向恢复。**
+[数据库作业](../../backend/src/main/java/local/modelui/persistence/MySqlJob.java)和[源端交接逻辑](../../backend/src/main/java/local/modelui/persistence/SourceHandoff.java)会验证目标身份、冻结状态和首次业务写入。确需退回旧库时，必须先停用新写入，核对源端与目标的未决回执，确认目标仍可冻结且从未接收业务写入，再按恢复方案使用 `restore-source`。它会停用目标代次。**首笔新业务写入后只允许在当前库前向恢复。**
 
 ## 故障排查
 

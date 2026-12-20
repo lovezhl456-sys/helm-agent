@@ -1,6 +1,7 @@
 """首装配置只写入独立临时目录，Docker 和镜像均由本地测试替身提供。"""
 import contextlib
 import io
+from importlib.util import module_from_spec, spec_from_file_location
 import json
 import os
 import shlex
@@ -11,13 +12,23 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import prepare
-import release
+
+def deploy_script(name):
+    file = Path(__file__).resolve().parents[1] / (name + ".py")
+    spec = spec_from_file_location("helm_" + name, file)
+    module = module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+prepare = deploy_script("prepare")
+release = deploy_script("release")
 
 
 class FirstInstall(unittest.TestCase):
     def setUp(self):
+        # prepare 命令按脚本方式运行时会导入同目录的 release。只在当前测试绑定该替身。
+        self.enterContext(patch.dict(sys.modules, {"release": release}))
         old = os.umask(0o077)
         self.addCleanup(os.umask, old)
         tmp = tempfile.TemporaryDirectory()

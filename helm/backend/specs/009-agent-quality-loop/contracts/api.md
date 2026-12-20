@@ -1,6 +1,6 @@
 # Agent 巡检、回归与发布接口参考
 
-[QualityApi](../../../src/main/java/local/modelui/QualityApi.java) 在 `/api/model-ui/v1/quality` 下提供 **47 个 HTTP 入口**，包括 22 个 GET、23 个 POST 和 2 个 PUT。下表路径均省略此前缀。Q01–Q48 沿用需求编号，其中 **Q38 仅供服务端自动回滚**。末尾的外部平台样例只用于离线校验。
+[QualityApi](../../../src/main/java/local/modelui/quality/QualityApi.java) 在 `/api/model-ui/v1/quality` 下提供 **47 个 HTTP 入口**，包括 22 个 GET、23 个 POST 和 2 个 PUT。下表路径均省略此前缀。Q01–Q48 沿用需求编号，其中 **Q38 仅供服务端自动回滚**。末尾的外部平台样例只用于离线校验。
 
 | 任务 | 调用顺序 |
 | --- | --- |
@@ -11,11 +11,11 @@
 | 分阶段放量 | Q42 预检 → Q32 建实验 → Q35 提审 → Q36 决策 → 上游分组等 Q37 回执 → Q34、Q40、Q41 核实生效与下一档条件 |
 | 查单与停流 | Q33 选实验 → Q39 查审批 → Q43 撤销或停止。Q44 追加计划仍需逐档审批 |
 
-桌面调试仍用 [AgentApi](../../../src/main/java/local/modelui/AgentApi.java) 的 `/api/model-ui/v1/agents/{id}/sessions/{s}/turns`。通用运行详情和事件流见 [Api](../../../src/main/java/local/modelui/Api.java) 的 `/api/model-ui/v1/request-logs/{id}` 与 `/api/model-ui/v1/runs/{id}/events`，其中 `id` 取 Q02 的 `runId`。要核对线上分流、版本与质量证据，用 Q03、Q04。
+桌面调试仍用 [AgentApi](../../../src/main/java/local/modelui/agent/AgentApi.java) 的 `/api/model-ui/v1/agents/{id}/sessions/{s}/turns`。通用运行详情和事件流见 [Api](../../../src/main/java/local/modelui/web/Api.java) 的 `/api/model-ui/v1/request-logs/{id}` 与 `/api/model-ui/v1/runs/{id}/events`，其中 `id` 取 Q02 的 `runId`。要核对线上分流、版本与质量证据，用 Q03、Q04。
 
 ## 接入边界
 
-[同源检查](../../../src/main/java/local/modelui/Application.java) 对桌面和受信上游都生效。`Host` 必须是服务认可的回环地址和端口。写请求必须携带 `Origin`，值为 `http://` 拼接实际 `Host`。读请求如果携带该头也要匹配。
+服务前缀由 [ServerSettings](../../../src/main/java/local/modelui/core/ServerSettings.java) 统一定义。[同源检查](../../../src/main/java/local/modelui/Application.java) 对桌面和受信上游都生效。`Host` 必须是服务认可的回环地址和端口。写请求必须携带 `Origin`，值为 `http://` 拼接实际 `Host`。读请求如果携带该头也要匹配。
 
 | 调用方 | 范围 | 服务端核验 |
 | --- | --- | --- |
@@ -25,7 +25,7 @@
 
 ### 受信上游签名
 
-[QualityAccess](../../../src/main/java/local/modelui/QualityAccess.java) 优先读取 `MODEL_UI_QUALITY_SOURCES_FILE`。仅在路径未配置或为空时使用 `MODEL_UI_QUALITY_SOURCES`。配置以来源名为键。每个来源设置 `key`（至少 16 个字符）、`operations`（数字操作号，例如 `[2,6]`）及 `agents`（允许访问的 Agent ID 数组，`*` 代表全部）。密钥只保存在受信服务端。
+[QualityAccess](../../../src/main/java/local/modelui/quality/QualityAccess.java) 优先读取 `MODEL_UI_QUALITY_SOURCES_FILE`。仅在路径未配置或为空时使用 `MODEL_UI_QUALITY_SOURCES`。配置以来源名为键。每个来源设置 `key`（至少 16 个字符）、`operations`（数字操作号，例如 `[2,6]`）及 `agents`（允许访问的 Agent ID 数组，`*` 代表全部）。密钥只保存在受信服务端。
 
 1. 设置 `X-Quality-Source` 为来源名，限 1–80 位英文字母、数字、下划线或连字符。`X-Quality-Timestamp` 使用 Unix 秒，允许与服务端相差 300 秒。
 2. 取下列六项，按顺序用单个 LF 连接，最后一项后无换行。路径使用服务端收到的完整 URI 路径，包含质量前缀，排除查询字符串。正文摘要使用实际发送的字节，重新序列化 JSON 可能改变签名。
@@ -40,11 +40,11 @@ Idempotency-Key 的小写标准 UUID
 SHA-256(原始请求体) 的小写十六进制值
 ```
 
-Q02 的流量用途由已验签来源的 `trafficPurpose` 决定。[业务统计](../../../src/main/java/local/modelui/QualityPopulation.java) 在正常服务中要求 `trafficSource=online` 且 `trafficPurpose=business`。验收、影子和未标注来源分开计数。不能靠在正文里指定用途或事后更改来源配置，把这类历史变成业务放量证据。
+Q02 的流量用途由已验签来源的 `trafficPurpose` 决定。[业务统计](../../../src/main/java/local/modelui/quality/data/QualityPopulation.java) 在正常服务中要求 `trafficSource=online` 且 `trafficPurpose=business`。验收、影子和未标注来源分开计数。不能靠在正文里指定用途或事后更改来源配置，把这类历史变成业务放量证据。
 
 ### 团队权限
 
-[TeamAccess](../../../src/main/java/local/modelui/TeamAccess.java) 按操作检查 Agent 权限，再核对依赖和所属资源。团队模式下 Q03、Q12、Q17、Q19、Q25、Q33、Q39 等列表请明确传 `agentId`。详情页可由资源 ID 反查所属 Agent。没有证据权限时，[TeamEvidence](../../../src/main/java/local/modelui/TeamEvidence.java) 会进一步限制返回内容。
+[TeamAccess](../../../src/main/java/local/modelui/access/TeamAccess.java) 按操作检查 Agent 权限，再核对依赖和所属资源。团队模式下 Q03、Q12、Q17、Q19、Q25、Q33、Q39 等列表请明确传 `agentId`。详情页可由资源 ID 反查所属 Agent。没有证据权限时，[TeamEvidence](../../../src/main/java/local/modelui/access/TeamEvidence.java) 会进一步限制返回内容。
 
 | 权限 | 适用入口 |
 | --- | --- |
@@ -63,7 +63,7 @@ Q02 的流量用途由已验签来源的 `trafficPurpose` 决定。[业务统计
 - **所有写请求**都带 UUID 格式的 `Idempotency-Key`，包括 Q42。成功直接返回 JSON 对象。202 表示已受理，后续状态以相应查询为准。
 - 首次成功后，服务按操作者或来源、请求路径、操作和幂等键保存回执。请求结果不明时沿用原键重送。相同键、相同内容读取已保存的回执，改动内容返回 409 `IDEMPOTENCY_CONFLICT`。Q02 另按会话和轮次去重，Q15、Q37 另核对事件号。
 - 编辑和决策按下表传 `expectedRevision`，取对应记录的 `revision`。Q36 要同时提供审批与实验修订。冲突时重新读取详情、复核差异，再以新键提交新的决定。
-- [通用分页](../../../src/main/java/local/modelui/QualityStore.java) 用 `limit` 和 `cursor`，默认 30 条，范围 1–100 条。下一页原样传回 `nextCursor`，筛选变化或游标失效时从首页重查。列表一般返回 `items`，Q04、Q26、Q27 按各自字段分页，Q34 和 Q46 另有说明。
+- [通用分页](../../../src/main/java/local/modelui/quality/data/QualityStore.java) 用 `limit` 和 `cursor`，默认 30 条，范围 1–100 条。下一页原样传回 `nextCursor`，筛选变化或游标失效时从首页重查。列表一般返回 `items`，Q04、Q26、Q27 按各自字段分页，Q34 和 Q46 另有说明。
 - 时间使用 UTC 的 ISO 8601 字符串，日期过滤含 `from`、不含 `to`。`Bps` 单位为基点，100 表示 1%，10000 表示 100%。表中列出主要字段，选填项和条件限制随行说明。
 
 ## 线上受理与请求证据（US1）
@@ -76,15 +76,15 @@ Q02 的流量用途由已验签来源的 `trafficPurpose` 决定。[业务统计
 | Q04 | `GET /requests/{runId}` | 200 | 可选 `nodeId, instancePath, callId` | `request, assignment, exposure, graph, graphRef, steps, nodes, edges, calls, gaps, nextCursor`。先节点后调用合并分页，默认 100 条。指定 `callId` 只查调用 |
 | Q05 | `GET /agents/{agentId}/releases` | 200 | 可选 `releaseId` | 分页读取已登记版本。指定发布 ID 时列表中的匹配项带 `graph, config`。省略时可核对 `draftChanges` 或 `draftError` |
 
-[Q02](../../../src/main/java/local/modelui/QualityTraffic.java) 用来源、线上标记、渠道、Agent 和渠道会话号 `sessionId` 定位内部 `sessionKey`。`sessionId`、`turnId` 各限 180 字符，`channel` 限 96 字符，`message` 同时受 12000 字符与 UTF-8 编码 16 KiB 两个上限约束。用户 ID 可用字符串或整数，长编号建议使用字符串。首次绑定后更换或省略该标识会返回 409 `SESSION_USER_MISMATCH`。
+[Q02](../../../src/main/java/local/modelui/quality/QualityTraffic.java) 用来源、线上标记、渠道、Agent 和渠道会话号 `sessionId` 定位内部 `sessionKey`。`sessionId`、`turnId` 各限 180 字符，`channel` 限 96 字符，`message` 同时受 12000 字符与 UTF-8 编码 16 KiB 两个上限约束。用户 ID 可用字符串或整数，长编号建议使用字符串。首次绑定后更换或省略该标识会返回 409 `SESSION_USER_MISMATCH`。
 
 **顺序与重试**　已受理的同一 `turnId` 先校验正文、身份、分组与顺序字段，一致则返回原运行。切换幂等键不产生新调用。新轮次须等待上一轮结束。重送须保留原始发生时间，避免按网络到达顺序误判。
 
 - 默认将 `occurredAt` 作为业务发生时点，按 UTC 比较，保留原始亚毫秒精度。首次送达的旧轮返回 409 `TURN_OUT_OF_ORDER`。时间相同且未提供前驱时返回 409 `TURN_TIME_AMBIGUOUS`，渠道确认先后关系后可补充 `previousTurnId` 重送。该值必须等于本会话最后受理的轮次号，错误时返回 409 `TURN_PREDECESSOR_MISMATCH`。
 - 有连续编号的渠道可从第一轮指定 `turnSequence: 1`，随后每轮加 1。此模式用序号判断先后，仍须提交发生时间。序号已处理返回 409 `TURN_OUT_OF_ORDER`，跳号返回 409 `TURN_SEQUENCE_GAP`，缺少或格式无效返回 400。中途从时间模式切换序号模式返回 409 `TURN_SEQUENCE_MODE`。
-- 以上拒绝均不派发动作或更新会话。不能核实原轮发生时间时返回 409 `TURN_TIME_UNKNOWN`，需新建会话并重新核对业务对象。验收见[轮次与派发回归](../../../tests/phase1_conversation.py)。
+- 以上拒绝均不派发动作或更新会话。不能核实原轮发生时间时返回 409 `TURN_TIME_UNKNOWN`，需新建会话并重新核对业务对象。验收见[轮次与派发回归](../../../tests/suites/operations/phase1_conversation.py)。
 
-Q04 的 `assignment` 说明最初分组，`exposure` 说明实际执行，停流覆盖时两者可能不同。`steps` 与 `nodes` 同源，`takenEdges` 与 `edges` 同源。`request.contentExpired` 为真时只核对保留的元数据，过期内容不可用于新建修复、复核或回放。按请求查节点用 Q04 的 `nodeId`，跨请求定位用 [Q03](../../../src/main/java/local/modelui/QualityRequestSearch.java) 的 `callId` 或 `instancePath`。
+Q04 的 `assignment` 说明最初分组，`exposure` 说明实际执行，停流覆盖时两者可能不同。`steps` 与 `nodes` 同源，`takenEdges` 与 `edges` 同源。`request.contentExpired` 为真时只核对保留的元数据，过期内容不可用于新建修复、复核或回放。按请求查节点用 Q04 的 `nodeId`，跨请求定位用 [Q03](../../../src/main/java/local/modelui/quality/QualityRequestSearch.java) 的 `callId` 或 `instancePath`。
 
 ## 草稿与版本中心（US1、US4、US7）
 
@@ -98,7 +98,7 @@ Q04 的 `assignment` 说明最初分组，`exposure` 说明实际执行，停流
 - Q46 的 `q` 只匹配发布编号或前缀。`sourceKind` 取 `initial`、`draft`、`repair` 或 `restore`。详情查询不能同时带 `cursor, q, sourceKind`，`compareTo` 可传 `stable` 或具体发布编号。
 - 版本详情分别取最近 12 个回归批次与实验。`batchCount, experimentCount` 为总数，超出范围时分别通过 `batchFilter.releaseId` 和 `experimentFilter.candidateReleaseId` 进入原列表。审批按其 `reportId` 核对当时的报告，保留 `reportVerified`，最新回归独立展示。实际生效流量只读当前实验回执。
 - Q47 返回 `allowedActions.register, edit, review, apply` 控制页面入口。写入仍须服务端独立授权。Q48 使用 Q46 中上一稳定版的 `restore.dependencyDigest`，`baseReleaseId` 为当前稳定版。原因非空且不超过 2000 字。旧预览失效、基线不符、来源无法核对时返回 409。恢复沿用当前共享知识，再走 Q24 回归及实验审批。
-- 新批次与报告绑定 `baselineManifestDigest, candidateManifestDigest, targetStandardDigest, gatePolicyDigest`。其中一侧缺项、清单内容漂移或评测依据变化时不得沿用报告。两侧都没有这些字段的旧批次仍按旧证据校验，不用当前草稿回填历史。参见[版本查询](../../../src/main/java/local/modelui/QualityVersions.java)、[恢复核对](../../../src/main/java/local/modelui/QualityVersionActions.java)和[回归依据](../../../src/main/java/local/modelui/QualityVersionProof.java)。
+- 新批次与报告绑定 `baselineManifestDigest, candidateManifestDigest, targetStandardDigest, gatePolicyDigest`。其中一侧缺项、清单内容漂移或评测依据变化时不得沿用报告。两侧都没有这些字段的旧批次仍按旧证据校验，不用当前草稿回填历史。参见[版本查询](../../../src/main/java/local/modelui/quality/release/QualityVersions.java)、[恢复核对](../../../src/main/java/local/modelui/quality/release/QualityVersionActions.java)和[回归依据](../../../src/main/java/local/modelui/quality/release/QualityVersionProof.java)。
 
 ## 标准、巡检与风险处置（US2）
 
@@ -114,9 +114,9 @@ Q04 的 `assignment` 说明最初分组，`exposure` 说明实际执行，停流
 | Q13 | `GET /inspections/{inspectionId}` | 200 | 可选 `findingId` | `findings, turns, evidence, standardVersions, actionRecords, outcomes, repairIds`。按问题收窄时仍保留关联轮次 |
 | Q14 | `POST /inspections/{inspectionId}/reviews` | 200 | `expectedRevision, findingId, decision`。可选 `reason, evidenceRefs` | 使用巡检记录的修订。`confirm` 确认、`reject` 驳回、`supplement` 补证。返回 `reviewId, effectiveFinding, revision` |
 
-[策略](../../../src/main/java/local/modelui/QualityPolicy.java) 的 `sections` 支持 `inspection, riskRules, repairMode, outcomeMappings, gates, stageDefaults, replayTargets`。Q10 的每项标准保留唯一 `itemId`、`title`、判定依据（`judge`、`description` 或 `criterion`）及 `evidence`。
+[策略](../../../src/main/java/local/modelui/quality/inspection/QualityPolicy.java) 的 `sections` 支持 `inspection, riskRules, repairMode, outcomeMappings, gates, stageDefaults, replayTargets`。Q10 的每项标准保留唯一 `itemId`、`title`、判定依据（`judge`、`description` 或 `criterion`）及 `evidence`。
 
-[巡检](../../../src/main/java/local/modelui/QualityInspection.java) 用各轮发生时的有效标准，回归用目标标准。逐轮做规则检查，深检等到 Q06 结束信号或 `inspection.idleSec` 超时，并且所有轮次结束后再执行。风险命中优先，其余会话按 `sampleBps` 抽样。`riskRules` 关联 `itemId, evidenceType, condition, action`，可告警、转复核或回滚。
+[巡检](../../../src/main/java/local/modelui/quality/inspection/QualityInspection.java) 用各轮发生时的有效标准，回归用目标标准。逐轮做规则检查，深检等到 Q06 结束信号或 `inspection.idleSec` 超时，并且所有轮次结束后再执行。风险命中优先，其余会话按 `sampleBps` 抽样。`riskRules` 关联 `itemId, evidenceType, condition, action`，可告警、转复核或回滚。
 
 Q07 返回 `riskConditionVersion=2` 时支持模型判断叠加关键词和次数。模型须判定失败且给出证据。配置的关键词按本轮提问与最终答复合计非重叠命中次数，默认至少一次。关键词、次数和可选字段比较须同时满足。模型的评判说明不计入次数。仅指标规则支持时间窗口，此时 `minCount` 指 B 组有效样本数。无法执行的模型条件在保存时拒绝，已有歧义条件只转人工复核。
 
@@ -128,7 +128,7 @@ Q07 返回 `riskConditionVersion=2` 时支持模型判断叠加关键词和次�
 | Q16 | `POST /outcomes/{outcomeId}/queries` | 202 | `expectedRevision`，可选 `reason` | 按已配置的 GET 接口补查截止期内的待确认结果，返回 `queryId, outcomeId, status`。与自动补查共用活动任务。不得在请求中传目标地址或凭据 |
 | Q17 | `GET /outcomes` | 200 | `agentId`。可选 `outcomeId, runId, actionType, operationId, status, experimentId, stageId, source, from, to` | 分页查业务结果。按 `outcomeId` 核对各来源的 `events`、判定和原请求归属 |
 
-[结果映射](../../../src/main/java/local/modelui/QualityOutcomes.java) 在 Q08 的 `outcomeMappings` 配置业务动作、`operationIdPath, statusPath, statusMap` 与允许的来源。节点、回调和只读补查按 Agent、业务动作和操作号关联。Q15 的正文若也含操作号，必须与外层 `operationId` 一致。模拟、调试和回放来源不能写入真实回执。相同来源的事件号重送应保留原始内容，冲突返回 409。
+[结果映射](../../../src/main/java/local/modelui/quality/inspection/QualityOutcomes.java) 在 Q08 的 `outcomeMappings` 配置业务动作、`operationIdPath, statusPath, statusMap` 与允许的来源。节点、回调和只读补查按 Agent、业务动作和操作号关联。Q15 的正文若也含操作号，必须与外层 `operationId` 一致。模拟、调试和回放来源不能写入真实回执。相同来源的事件号重送应保留原始内容，冲突返回 409。
 
 
 ## 归因、方案审核与候选构建（US4）
@@ -142,7 +142,7 @@ Q07 返回 `riskConditionVersion=2` 时支持模型判断叠加关键词和次�
 | Q22 | `POST /repairs/{repairId}/retries` | 202 | `expectedRevision, reason`，可选 `failedStep` | 仅能从记录中的失败步骤恢复，保留原 `repairId` 并更新 `attempt` |
 | Q23 | `GET /candidates/{candidateId}` | 200 | 无需额外参数 | 候选详情包括 `changes, dependencies, availableUpgrades, batchIds`。涉及知识时用 `knowledgeChangeId` 继续查 Q29 |
 
-[修复任务](../../../src/main/java/local/modelui/QualityRepairs.java) 创建时冻结 `repairMode` 与策略修订。`confirm` 要求先确认方案，`auto` 自动构建和跑测。切换策略仅影响新任务。Q18 对同一组问题去重，Q20 用于核对原模式、审核状态及恢复记录。共享知识另行发布，其他资源的候选按 Agent 独立升级。
+[修复任务](../../../src/main/java/local/modelui/quality/repair/QualityRepairs.java) 创建时冻结 `repairMode` 与策略修订。`confirm` 要求先确认方案，`auto` 自动构建和跑测。切换策略仅影响新任务。Q18 对同一组问题去重，Q20 用于核对原模式、审核状态及恢复记录。共享知识另行发布，其他资源的候选按 Agent 独立升级。
 
 ## 控制变量回归（US5）
 
@@ -154,18 +154,18 @@ Q07 返回 `riskConditionVersion=2` 时支持模型判断叠加关键词和次�
 | Q27 | `GET /replays/{batchId}/cases/{caseId}` | 200 | 可选 `callId` | `baseline, candidate, originalRunId, scores, evidenceRefs`。顶层 `decisions` 合并两侧调用分页，通过 `nextCursor` 续查 |
 | Q28 | `POST /replays/{batchId}/cancel` | 200 | `expectedRevision, reason` | 仅 `queued` 或 `running` 批次可取消。保留已完成记录，取消的批次不可用于提审 |
 
-[手工批次](../../../src/main/java/local/modelui/QualityReplay.java) 提交 1–1000 个 `cases`，先检查数量再去重。取同 Agent 已结束、内容未过期的线上 `runId`（字符串或含该字段的对象）。知识影响回归另可传已登记的 `sampleRef`，同一项不能同时传两种标识。自动影响回归按每段 100 对处理，统计保留完整分母。
+[手工批次](../../../src/main/java/local/modelui/quality/replay/QualityReplay.java) 提交 1–1000 个 `cases`，先检查数量再去重。取同 Agent 已结束、内容未过期的线上 `runId`（字符串或含该字段的对象）。知识影响回归另可传已登记的 `sampleRef`，同一项不能同时传两种标识。自动影响回归按每段 100 对处理，统计保留完整分母。
 
-`selectedNodes` 可以传节点 ID 或带 `nodeId` 的对象。传 `nodePath` 数组时取末项，可附 `workflowId` 校验归属。完整草稿或恢复快照的变更节点、知识变更涉及的检索节点，以及自动任务中的受影响节点都会由服务补选。核对 Q26 的实际变量集合后，再解释 [Q27 的逐次判定](../../../src/main/java/local/modelui/QualityReplayMatcher.java)。
+`selectedNodes` 可以传节点 ID 或带 `nodeId` 的对象。传 `nodePath` 数组时取末项，可附 `workflowId` 校验归属。完整草稿或恢复快照的变更节点、知识变更涉及的检索节点，以及自动任务中的受影响节点都会由服务补选。核对 Q26 的实际变量集合后，再解释 [Q27 的逐次判定](../../../src/main/java/local/modelui/quality/replay/QualityReplayMatcher.java)。
 
 | 判定顺序 | 下游得到的结果 | Q27 证据 |
 | --- | --- | --- |
 | 主动选中该节点 | 重新执行本次配置，每次工具调用仍受回放隔离限制 | `reason=selected` |
-| 未选中，匹配同一历史调用，入参 MD5 一致且有可用返回 | 只复用原返回并保留新上下文，即使上一步模拟写入同一对象 | `resultSource=history`、`reason=matched`、`historicalCallId` |
-| 未选中但入参改变，或历史没有可用结果 | 在当前路径执行，然后逐次判断下游 | `reason=changed / missing`，记录实际来源 |
+| 未选中，匹配同一历史调用，入参 MD5 一致、模型策略核对通过且有可用返回 | 只复用原返回并保留新上下文，即使上一步模拟写入同一对象 | `resultSource=history`、`reason=matched`、`historicalCallId` |
+| 未选中但入参或相关模型策略变化，或历史没有可用结果 | 在当前路径执行，然后逐次判断下游 | `reason=changed / missing`，记录实际来源 |
 | 上述需执行操作涉及写入或读写性质未知 | 使用隔离服务。无可用隔离服务时由大模型模拟响应并继续目标流程。模拟失败标明缺证或失败 | `resultSource=sandbox / simulated`，保留模拟依据、参数、工具返回及影响的评测项 |
 
-先用节点、调用类型、目标、轮次和实例等信息定位历史采用的尝试，再核对实际入参和可复用状态。MD5 只参与复用判断。选中整个模型节点也选中其内部的工具调用。写操作即使经模拟，后续未选中的同参查询仍可复用历史。`replayTargets` 按 `resourceId, revision, access` 绑定读写性质，隔离目标另用 `sandboxId, sandboxRevision`。模拟返回可以验证决策和参数处理，涉及真实履约的评测项仍需相应业务凭据。
+先用节点、调用类型、目标、轮次、实例和同轮出现顺序定位历史采用的尝试，再核对入参和可复用状态。模型节点还会比较涉及工具策略的冻结配置。即使模型请求体完全相同，工具调用模式、备用模型绑定或工具执行要求变化也可能导致 `reason=changed`。[回放执行](../../../src/main/java/local/modelui/quality/replay/QualityReplayModel.java)仍按本侧授权和工具参数校验整批调用。选中整个模型节点也选中其内部的工具调用。写操作即使经模拟，后续未选中的同参查询仍可复用历史。`replayTargets` 按 `resourceId, revision, access` 绑定读写性质，隔离目标另用 `sandboxId, sandboxRevision`。模拟返回可以验证决策和参数处理，涉及真实履约的评测项仍需相应业务凭据。
 
 ## 共享知识与首次准入（US6）
 
@@ -175,9 +175,9 @@ Q07 返回 `riskConditionVersion=2` 时支持模型判断叠加关键词和次�
 | Q30 | `POST /knowledge-changes/{knowledgeChangeId}/publish` | 200 | `expectedRevision, impactId, impactDigest, batchIds, reason` | 重新校验全部引用方及对应回归，成功返回 `publishedAt, affectedAgents, changedItems`。影响范围变化须重新核对 |
 | Q31 | `GET /gates/{gateId}` | 200 | 可选 `itemId` | `decision, reportDigest, checks, blockingCases, valid, stale, sampleCount, callSources`。按项过滤只影响展示，样本统计和签名仍基于整批 |
 
-[知识影响](../../../src/main/java/local/modelui/QualityKnowledgeImpact.java) 覆盖所有引用方及受影响路径。提交前用未缩小范围的 Q29 核对全部 `batchIds`。Q30 的 `expectedRevision` 取自知识变更记录。服务先校验与准备向量，再在[发布事务](../../../src/main/java/local/modelui/QualityKnowledgePublish.java)里复核。发布后各引用方共同读取更新内容，单个 Agent 切换版本不回退共享知识。
+[知识影响](../../../src/main/java/local/modelui/quality/release/QualityKnowledgeImpact.java) 覆盖所有引用方及受影响路径。提交前用未缩小范围的 Q29 核对全部 `batchIds`。Q30 的 `expectedRevision` 取自知识变更记录。服务先校验与准备向量，再在[发布事务](../../../src/main/java/local/modelui/quality/release/QualityKnowledgePublish.java)里复核。发布后各引用方共同读取更新内容，单个 Agent 切换版本不回退共享知识。
 
-[准入报告](../../../src/main/java/local/modelui/QualityGates.java) 分开判断 `decision=pass` 和 `valid=true`。Q08 的 `gates` 按 `itemId` 选择 `must`、`threshold` 或 `observe`。已验证通过率的分母是通过数与失败数之和，验证覆盖率的分母是适用样本数。分母为零时对应比例为空。缺少必需证据时须先补测，旧报告失效时先查 `reason`。
+[准入报告](../../../src/main/java/local/modelui/quality/release/QualityGates.java) 分开判断 `decision=pass` 和 `valid=true`。Q08 的 `gates` 按 `itemId` 选择 `must`、`threshold` 或 `observe`。已验证通过率的分母是通过数与失败数之和，验证覆盖率的分母是适用样本数。分母为零时对应比例为空。缺少必需证据时须先补测，旧报告失效时先查 `reason`。
 
 ## 分流、审批与回滚（US7）
 
@@ -196,13 +196,13 @@ Q07 返回 `riskConditionVersion=2` 时支持模型判断叠加关键词和次�
 ### 如何确认已生效
 
 1. `routingMode=user_hash` 按实验和稳定用户 ID 确定性分桶，Q36 批准后本地生效。`routingMode=upstream` 由 Q02 传 `upstreamGroup={experimentId,groupKey,sourceRevision}`，按 `groupMapping` 映射到 A/B，Q36 批准后须等 Q37 生效回执。
-2. 首次分流缺少有效标识时，整场排除并沿用稳定版本，后续补传标识也不会中途入组。用 [Q04](../../../src/main/java/local/modelui/QualityRouting.java) 对照原始分组与实际执行版本。
+2. 首次分流缺少有效标识时，整场排除并沿用稳定版本，后续补传标识也不会中途入组。用 [Q04](../../../src/main/java/local/modelui/quality/traffic/QualityRouting.java) 对照原始分组与实际执行版本。
 3. Q37 收到 200 仍要确认 `applied`。`stale_effect` 表示指令失效，`stale_report` 表示准入依据变化。重复事件读取原回执，当前流量以 Q34 为准。
 4. Q34 用 `exposureTotal` 看曝光总数。若有 `nextExposureId`，将其作为下一次的 `beforeExposureId`。阶段指标的有效样本量按 Q40 统计。每次扩大流量都需批准，100% 实际生效后才登记新的稳定版。
 
 ### Q38 内部自动回滚
 
-[风险判断](../../../src/main/java/local/modelui/QualityRisk.java) 根据已配置规则和实际业务曝光触发[实验回滚](../../../src/main/java/local/modelui/QualityExperiments.java)。Q38 没有 HTTP 路由。回滚后候选流量归零，旧审批与在途指令失效，迟到的 Q37 无法恢复流量。已发出的业务写入仍需通过 Q17 核对结果。
+[风险判断](../../../src/main/java/local/modelui/quality/traffic/QualityRisk.java) 根据已配置规则和实际业务曝光触发[实验回滚](../../../src/main/java/local/modelui/quality/traffic/QualityExperiments.java)。Q38 没有 HTTP 路由。回滚后候选流量归零，旧审批与在途指令失效，迟到的 Q37 无法恢复流量。已发出的业务写入仍需通过 Q17 核对结果。
 
 刚晋升的稳定版若仍在服务，严重风险仍可能触发自动回滚。以该版本为基线的下一场实验也会被停流或失效。若由人工发起版本恢复，走 Q46、Q48 和新的回归审批。
 
@@ -214,7 +214,7 @@ Q07 返回 `riskConditionVersion=2` 时支持模型判断叠加关键词和次�
 | Q41 | `GET /experiments/{experimentId}/stages/{stageId}/recommendation` | 200 | 无需额外参数 | 使用完整阶段统计，返回 `reportDigest, ruleRevision, decision, metrics, missingSamples, remainingSec, nextStageId`。不自动放量 |
 | Q42 | `POST /agents/{agentId}/stage-checks` | 200 | `routingMode, stages`。可选 `policyRevision, upstreamCapabilities` | 返回 `effectiveStages, policyRevision, errors, warnings`。即使 HTTP 200 也要检查 `errors`，Q32 保存时再次核验 |
 
-[阶段校验](../../../src/main/java/local/modelui/QualityStageRules.java) 要求 `stages[].targetBps` 为严格递增的正整数，上限 10000。`stageDefaults` 提供默认指标，`stages[].metrics` 可覆盖。比例指标的 `absoluteLimit` 用 0–100，`maxRegressionBps` 用基点，耗时指标的 `maxRegressionValue` 与原指标单位一致。上游按独立用户计数时需声明可用的去重依据。
+[阶段校验](../../../src/main/java/local/modelui/quality/traffic/QualityStageRules.java) 要求 `stages[].targetBps` 为严格递增的正整数，上限 10000。`stageDefaults` 提供默认指标，`stages[].metrics` 可覆盖。比例指标的 `absoluteLimit` 用 0–100，`maxRegressionBps` 用基点，耗时指标的 `maxRegressionValue` 与原指标单位一致。上游按独立用户计数时需声明可用的去重依据。
 
 计时从实际生效开始。按 `minSamplesPerArm` 和 `minObservationSec` 核对样本与观察时长。`observe` 表示证据不足或尚无决策阈值，`hold` 表示暂不扩大，`recommend` 只代表可以进入下一步提审。Q35、Q36 仍会复核最新报告。
 
@@ -290,7 +290,7 @@ Q36 使用新幂等键尝试决定已因回滚失效的申请时，返回 HTTP 4
 
 ## 错误处理
 
-[错误对象](../../../src/main/java/local/modelui/ApiError.java) 包含 `error.code` 和 `error.message`，可选 `path, nodeId, edgeId, currentRevision` 等详情。只有实际收到的字段才可用于恢复。桌面调用见 [workspace-api.js](../../../../frontend/workspace-api.js)。
+[错误对象](../../../src/main/java/local/modelui/core/ApiError.java) 包含 `error.code` 和 `error.message`，可选 `path, nodeId, edgeId, currentRevision` 等详情。只有实际收到的字段才可用于恢复。桌面调用见 [workspace-api.js](../../../../frontend/shared/api/workspace-api.js)。
 
 | HTTP | 典型代码 | 调用方处理 |
 | --- | --- | --- |
@@ -304,7 +304,7 @@ Q36 使用新幂等键尝试决定已因回滚失效的申请时，返回 HTTP 4
 
 ## 内部事件与外部平台对接建议
 
-以下为协作设计，当前服务没有对外开放这些事件或命令的通用 HTTP 接口。[离线契约测试](../../../tests/quality_partner_contract.py) 仅读取末尾 SC-010 样例，验证字段、去重和关联，不连接外部平台。
+以下为协作设计，当前服务没有对外开放这些事件或命令的通用 HTTP 接口。在 `helm/backend` 可运行 `python3 -B -m tests.suites.quality.quality_partner_contract`。[离线契约测试](../../../tests/suites/quality/quality_partner_contract.py) 仅读取末尾 SC-010 样例，验证字段、去重和关联，不连接外部平台。
 
 建议内部事件采用 `eventId, kind, agentId, aggregateId, revision, occurredAt, causationId, payloadRef`。事务提交后消费。按 `eventId` 幂等、按聚合修订校验顺序。消费者重启后读取未完成任务，已完成步骤沿用结果。下表给出拟议的最小衔接方式。
 

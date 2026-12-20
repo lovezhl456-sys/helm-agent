@@ -1,14 +1,14 @@
 """发布前读取 Git 暂存区的完整文件，拒绝本机信息、运行回执和私有配置。"""
 import json
 import re
+from runpy import run_path
 import subprocess
 import sys
 from pathlib import Path
 from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "helm/backend/deploy"))
-import ci_inputs
+input_findings = run_path(str(ROOT / "helm/backend/deploy/ci_inputs.py"))["findings"]
 
 PRIVATE_OUTPUT = re.compile(
     r"(^|/)(?:release\.json|\.env|[^/]*\.(?:dump|har|trace|zip|tgz|gz|tar|jks)|"
@@ -22,7 +22,7 @@ MODEL_SAMPLE = "helm/backend/deploy/model.example.json"
 
 
 def problems(name, data):
-    yield from ci_inputs.findings(name, data)
+    yield from input_findings(name, data)
     if PRIVATE_OUTPUT.search(name):
         yield "本地制品或运行证据"
     if b"\0" in data:

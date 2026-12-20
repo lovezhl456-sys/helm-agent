@@ -17,15 +17,22 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
 # 只有这些仓库入口可被 Helm 文档跨目录引用。静态页面仍限定在前端目录内。
-ROOT_DOCS = (REPO/"README.md", REPO/"SECURITY.md")
+ROOT_DOCS = (REPO/"README.md", REPO/"SECURITY.md", REPO/"AGENTS.md")
 REPO_FILES = (*ROOT_DOCS, REPO/".dockerignore", REPO/".github/workflows/helm-ci.yml")
 FRONT = ROOT / "frontend"
 BACK = ROOT / "backend"
 SKIP = {".git", "target", "__pycache__", "node_modules", ".venv", ".pytest_cache"}
 INLINE = re.compile(r'\]\(\s*(?:<([^>\n]+)>|((?:[^()\s]|\([^()\n]*\))+?))(?:\s+["\x27][^\n]*?["\x27])?\s*\)')
 DEFINITION = re.compile(r'^\s{0,3}\[[^\]]+\]:\s*(?:<([^>]+)>|(\S+))')
-STATIC = re.compile(r"""["'`]((?:\.{1,2}/|/practice/model-ui/)?[\w.-]+(?:/[\w./-]+)*\.(?:html|m?js|css|json|svg|png|jpg|webp|ico|woff2?))(?:[?#][^"'`\n]*)?["'`]""")
-CSS = re.compile(r"""(?:url\(\s*|@import\s+)["']?([^"'\s)]+)""", re.I)
+# 只提取静态字面量。导航和 fetch 从页面解析，模块从导入者解析。
+MODULE = re.compile(r"""\b(?:import\s*\(\s*|(?:import|from)\s+)["'`]([^"'`\n]+)["'`]""")
+STATIC = re.compile(r"""["'`]([\w.%/-]+\.(?:html|m?js|css|json|svg|png|jpg|webp|ico|woff2?))(?:[?#][^"'`\n]*)?["'`]""")
+CSS = re.compile(r"""(?:url\(\s*|@import\s+(?!\s*url\())("[^"]+"|'[^']+'|[^"'\s)]+)""", re.I)
+WEB_CODE = {".js", ".mjs", ".css"}
+# 现有页面由普通脚本装配。除了 import，还检查显式读取某个页面独有的全局对象。
+GLOBAL = re.compile(r"\b(?:window|globalThis)\s*\.\s*([a-zA-Z_$][\w$]*)\b(\s*=(?!=))?")
+# model-ui.js 供独立使用，工作台页面不加载这组自定义元素。
+STANDALONE = {Path("shared/model/model-ui.js")}
 ANCHOR = re.compile(r"""<(?:a|h[1-6])\s[^>]*?(?:name|id)=["']([^"']+)["']""", re.I)
 LINE = re.compile(r'L(\d+)(?:-L?(\d+))?')
 
@@ -82,8 +89,7 @@ class Markup(HTMLParser):
                     if entry.strip():
                         self.audit.link(self.source, self.getpos()[0], entry.split()[0], True)
             if name == "style":
-                for target in CSS.findall(value):
-                    self.audit.link(self.source, self.getpos()[0], target, True)
+                self.audit.web_links(self.source, value, True, self.getpos()[0])
 
     def handle_endtag(self, tag):
         if self.inline == tag:
@@ -91,10 +97,7 @@ class Markup(HTMLParser):
 
     def handle_data(self, data):
         if self.inline:
-            pattern = CSS if self.inline == "style" else STATIC
-            for match in pattern.finditer(data):
-                line = self.getpos()[0] + data.count("\n", 0, match.start())
-                self.audit.link(self.source, line, match[1], True)
+            self.audit.web_links(self.source, data, self.inline == "style", self.getpos()[0])
 
 
 class Audit:
@@ -104,7 +107,7 @@ class Audit:
         self.notes = []
         self.anchors = {}
         self.required = set()
-        self.sources = set()
+        self.references = collections.defaultdict(set)
         self.head = None
 
     def error(self, file, message, line=None):
@@ -147,27 +150,33 @@ class Audit:
                 if name == ".git" or path.is_symlink():
                     self.error(path,"项目交付内容不得嵌套仓库或依赖软链接")
 
-    def link(self, source, line, value, static=False):
+    def link(self, source, line, value, static=False, *, base=None):
         try:
             target = urlsplit(value)
         except ValueError:
             self.error(source,"链接格式无法解析",line)
             return
         if target.scheme or target.netloc:
+            if static and target.scheme != "data":
+                self.error(source, "静态资源必须来自本地前端目录", line)
+                return
             self.count["externalSkipped"] += 1
             return
         path = unquote(target.path)
         anchor = unquote(target.fragment)
+        if "\0" in path or (static and "\\" in path):
+            self.error(source, "链接包含无效的路径字符", line)
+            return
         if path.startswith("/practice/model-ui/"):
             dest = FRONT / path[len("/practice/model-ui/"):]
         elif path.startswith("/"):
-            if static and not path.startswith("/api/"):
+            if static and (not path.startswith("/api/") or Path(path).suffix in WEB_CODE):
                 self.error(source,"静态资源不应依赖站点根路径 "+path,line)
             else:
                 self.count["absoluteSkipped"] += 1
             return
         else:
-            dest = source.parent / path if path else source
+            dest = (base or source.parent) / path if path else source
         if static and dest.is_dir():
             dest = dest/"index.html"
         self.count["staticReferences" if static else "markdownReferences"] += 1
@@ -184,7 +193,9 @@ class Audit:
         if resolved.is_file():
             self.required.add(resolved)
             if static:
-                self.sources.add(resolved)
+                self.references[source].add(resolved)
+                if source.is_relative_to(FRONT/"shared") and resolved.is_relative_to(FRONT/"features"):
+                    self.error(source, "共享资源不能依赖页面模块 "+value, line)
         if not anchor or not resolved.is_file():
             return
         if resolved.suffix in (".md",".html"):
@@ -222,25 +233,88 @@ class Audit:
                 for ref in re.findall(r"""<(?:a|img)\s[^>]*?(?:href|src)=["']([^"']+)["']""",text,re.I):
                     self.link(path,line,ref)
 
-    def web(self):
+    def web_links(self, source, text, css, first_line=1):
+        def check(match, base):
+            line = first_line + text.count("\n", 0, match.start())
+            self.link(source, line, match[1].strip("\"'") if css else match[1], True, base=base)
+
+        if css:
+            for match in CSS.finditer(text):
+                check(match, source.parent)
+            return
+
+        # import("./x.js") 与 location.href="./x.html" 使用不同的相对路径基准。
+        imports = set()
+        for match in MODULE.finditer(text):
+            imports.add(match.start(1))
+            check(match, source.parent)
+        for match in STATIC.finditer(text):
+            if match.start(1) in imports:
+                continue
+            # pathname.endsWith("/team.html") 是后缀判断，不会加载站点根目录的页面。
+            if match[1].startswith("/") and text[:match.start()].rstrip().endswith((".endsWith(", ".startsWith(")):
+                continue
+            check(match, FRONT)
+
+    def web_entries(self):
+        pages, assets = set(), set()
+        feature_exports, shared_exports = set(), set()
+        shared_reads = []
         for path in files(FRONT):
             self.required.add(path)
             self.count["frontendFiles"] += 1
-            if path.suffix not in (".html",".js",".css",".mjs"):
+            if path.is_symlink():
+                self.error(path, "静态资源不得依赖软链接")
+                continue
+            if path.suffix not in WEB_CODE and path.suffix != ".html":
                 continue
             text = path.read_text()
-            if path.suffix==".html":
-                parser = Markup(path,self)
-                parser.feed(text)
-                parser.close()
-                self.count["htmlFiles"] += 1
+            if path.suffix in WEB_CODE:
+                assets.add(path)
+                if path.suffix in (".js", ".mjs"):
+                    shared = path.is_relative_to(FRONT/"shared")
+                    for line, code in enumerate(text.splitlines(), 1):
+                        if code.lstrip().startswith(("//", "/*", "*")):
+                            continue
+                        for name, assign in GLOBAL.findall(code):
+                            if assign:
+                                (shared_exports if shared else feature_exports).add(name)
+                            elif shared:
+                                shared_reads.append((path, line, name))
+                self.web_links(path, text, path.suffix == ".css")
+                continue
+            if path.parent != FRONT:
+                self.error(path, "HTML 入口须保留在前端根目录")
             else:
-                pattern = CSS if path.suffix==".css" else STATIC
-                for match in pattern.finditer(text):
-                    self.link(path,text.count("\n",0,match.start())+1,match[1],True)
-        for path in sorted(files(FRONT)):
-            if path.suffix in (".js",".css",".mjs") and path not in self.sources:
-                self.notes.append(relative(path)+" 未被静态入口直接引用")
+                pages.add(path)
+            parser = Markup(path, self)
+            parser.feed(text)
+            parser.close()
+
+        for path, line, name in shared_reads:
+            if name in feature_exports and name not in shared_exports:
+                self.error(path, "共享脚本不能读取页面专用全局对象 "+name, line)
+        if not pages:
+            self.error(FRONT, "前端根目录缺少 HTML 入口")
+        # 两个未被任何页面加载的脚本相互导入，不能算作入口覆盖。
+        reached = set()
+        pending = list(pages)
+        while pending:
+            path = pending.pop()
+            if path in reached:
+                continue
+            reached.add(path)
+            pending.extend(self.references.get(path, ()))
+        self.count["htmlFiles"] = len(pages)
+        self.count["reachableAssets"] = len(assets & reached)
+        for path in sorted(assets - reached):
+            if path.relative_to(FRONT) in STANDALONE:
+                self.notes.append(relative(path) + " 是独立组件，不由工作台加载")
+            else:
+                self.error(path, "从 HTML 入口无法加载此脚本或样式")
+
+    def web(self):
+        self.web_entries()
         for filename, signatures in {
             "AEMOTION-LICENSE.txt": ("GNU GENERAL PUBLIC LICENSE","Version 3, 29 June 2007","END OF TERMS AND CONDITIONS"),
             "XYFLOW-LICENSE.txt": ("MIT License","webkid GmbH","Permission is hereby granted"),

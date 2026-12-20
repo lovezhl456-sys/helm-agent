@@ -2,7 +2,7 @@
 
 Helm 是一个面向客服团队的桌面工作台。用画布编排查单、知识检索和人工复核，把流程交给 Agent，在同一条请求里检查模型拿到了什么证据，再用历史样本验证修复效果。
 
-[项目说明书](helm/README.md) · [用户手册](helm/docs/user-guide.md) · [Docker 部署](helm/docs/deployment/README.md) · [代码导读](helm/docs/code-map.md) · [开发与验收](helm/docs/verification.md) · [安全说明](SECURITY.md)
+[项目说明书](helm/README.md) · [用户手册](helm/docs/user-guide.md) · [Docker 部署](helm/docs/deployment/README.md) · [模块架构](helm/docs/architecture.md) · [代码导读](helm/docs/code-map.md) · [开发与验收](helm/docs/verification.md) · [安全说明](SECURITY.md)
 
 ## 从一次退款咨询开始
 
@@ -38,7 +38,7 @@ cd helm-agent
 
 ### 只验证代码
 
-第一组命令只需 Git 和 Python 3.12，检查源码布局、接口文档和首装脚本。第二组在本机构建服务并运行五类后端检查。两组都不需要 Docker 或在线模型。
+第一组命令只需 Git 和 Python 3.12，检查源码布局、页面资源、接口文档和首装脚本。第二组在本机构建服务并运行五类后端检查。两组都不需要 Docker 或在线模型。
 
 ~~~sh
 python3 -B helm/deploy/check-layout.py --require-tracked
@@ -57,11 +57,13 @@ python3 -B helm/deploy/verify.py quick --built
 
 | 目录 | 内容 |
 | --- | --- |
-| [helm/frontend](helm/frontend/) | 原生 HTML、CSS 和 JavaScript，包含画布、调试、日志与管理页 |
-| [helm/backend](helm/backend/) | Spring Boot 服务、工作流引擎、质量与发布逻辑、函数和知识运行时 |
+| [helm/frontend](helm/frontend/) | 保留顶层 HTML 地址。页面代码放在 [features](helm/frontend/features/)，跨页组件放在 [shared](helm/frontend/shared/) |
+| [helm/backend](helm/backend/) | 一个 Spring Boot 应用。按业务拆分 [Java 包](helm/backend/src/main/java/local/modelui/)，覆盖编排、运行、接入、质量与发布 |
 | [helm/deploy](helm/deploy/) | Docker 构建、Nginx、数据库初始化、发布校验与验收入口 |
-| [helm/backend/tests](helm/backend/tests/) | 合成业务数据、隔离服务和无头浏览器回归 |
+| [helm/backend/tests](helm/backend/tests/) | [业务用例](helm/backend/tests/suites/)、[测试支持](helm/backend/tests/support/)、[浏览器脚本](helm/backend/tests/browser/)和[合成数据](helm/backend/tests/fixtures/) |
 | [helm/docs](helm/docs/) | 使用、部署与开发文档 |
+
+准备改代码时，先读[项目规范](AGENTS.md)，再按[代码导读](helm/docs/code-map.md)从一条请求定位入口、执行记录和对应测试。
 
 默认部署只面向受信任的本机环境。单人模式信任可访问入口的本机用户，请勿直接映射到公网。仓库不提供模型密钥、业务数据库或已发布的客服实例。外部平台样例供离线核对契约，实际接入需单独联调。
 

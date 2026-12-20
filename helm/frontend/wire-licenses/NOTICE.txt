@@ -1,8 +1,9 @@
 Helm (Model UI) canvas drawing sources
 
 The canvas adapts drawing code from Wire Lab. The distributed, readable
-renderer source is helm/frontend/wire-renderers.js. Normal builds use this
-file. The game illustrations are in helm/frontend/canvas-controls.js.
+renderer source is helm/frontend/shared/canvas/wire-renderers.js.
+Normal builds use this file. The game illustrations are in
+helm/frontend/features/canvas/canvas-controls.js.
 
 The rope solver, stardust, crystal beads, comet trails and port handshake artwork are adapted from
 AEmotionStudio/ComfyUI-EnhancedLinksandNodes, revision 3b61fb70f12b,
@@ -26,5 +27,6 @@ Wire Lab source directory (including vendor/) supplied separately:
 
     python3 -B helm/backend/deploy/sync_wire_renderers.py /path/to/wirelab
 
-The script regenerates wire-renderers.js and copies both license texts.
+The script regenerates shared/canvas/wire-renderers.js and copies both
+license texts to wire-licenses/.
 Review the resulting changes before distributing updated sources.

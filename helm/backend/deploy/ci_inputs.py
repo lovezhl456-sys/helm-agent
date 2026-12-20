@@ -4,7 +4,7 @@ import re
 import subprocess
 
 REPO = Path(__file__).resolve().parents[3]
-SCOPE = [".gitignore", ".dockerignore", "README.md", ".github/workflows", "helm"]
+SCOPE = [".gitignore", ".dockerignore", "AGENTS.md", "README.md", "SECURITY.md", ".github/workflows", "helm"]
 PRIVATE = re.compile(
     r"(^|/)(?:\.env(?!\.example$)(?:\..*)?|model\.json|mysql\.json|sources\.json|vault\.key|id_rsa|id_ed25519|"
     r"\.npmrc|\.netrc|[^/]+\.(?:pem|key|p12|pfx|pkcs12|sqlite3?|db|log|jar)(?:[.-].*)?|"
