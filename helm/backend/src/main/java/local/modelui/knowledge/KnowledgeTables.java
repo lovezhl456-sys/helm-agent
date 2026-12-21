@@ -110,6 +110,20 @@ final class KnowledgeTables {
         for (int i=0;i<list.getLength();i++) text.append(list.item(i).getTextContent());
         return text.toString();
     }
+
+    private static String cellAddress(Element cell, int column, int row) {
+        String address = cell.getAttribute("r").toUpperCase(Locale.ROOT);
+        if (address.matches("[A-Z]{1,3}[1-9][0-9]{0,6}")) return address;
+        // OOXML 可省略单元格坐标，按实际列序与源行号生成 A1 地址。
+        StringBuilder letters = new StringBuilder();
+        while (column > 0) {
+            column--;
+            letters.append((char) ('A' + column % 26));
+            column /= 26;
+        }
+        return letters.reverse().append(row).toString();
+    }
+
     private static Sheet xlsx(byte[] data) throws Exception {
         Map<String,byte[]> entries = new HashMap<>();
         int remaining = 8_000_000, count = 0;
@@ -156,6 +170,12 @@ final class KnowledgeTables {
                     if(column>COLS) throw bad("第 " + number + " 行超过 80 列。");
                 }
                 if (column==0) column=values.size()+1;
+                if (column>COLS) throw bad("第 " + number + " 行超过 80 列。");
+                // 缓存可能为空或已过期。必须在读取缓存、跳过空行和选择映射列之前拒绝公式。
+                if (elements(cell,"f").getLength() != 0) {
+                    throw bad("工作表「" + first.getAttribute("name") + "」的 " + cellAddress(cell, column, number)
+                            + " 含公式。请先重新计算，将首张工作表中的公式复制并选择性粘贴为纯值，再导入。");
+                }
                 while (values.size()<column) values.add("");
                 Node value=elements(cell,"v").item(0);
                 String val=value==null?"":value.getTextContent();
@@ -164,6 +184,7 @@ final class KnowledgeTables {
                 values.set(column-1,val);
             }
             if (values.stream().anyMatch(v->!v.isBlank())) rows.add(new Row(number,values));
+            if (rows.size()>ROWS+1) throw bad("单次导入最多 500 行。");
         }
         return sheet(first.getAttribute("name"),rows);
     }

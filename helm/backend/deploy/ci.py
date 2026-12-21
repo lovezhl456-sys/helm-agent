@@ -44,6 +44,7 @@ def tasks(job):
         yield test_module("suites.integrations.model_settings")
         yield test_module("suites.integrations.tool_call_compat")
         yield test_module("suites.integrations.tool_execution")
+        yield test_module("suites.knowledge.knowledge_sheet_import")
         yield test_module("suites.contracts.verify_cli_test")
         yield test_module("suites.contracts.verify_cli_test", "--probe", "quick")
         yield test_module("suites.execution.runtime_acceptance", "deploy/java-test-service.sh", "proxy")
@@ -59,8 +60,10 @@ def tasks(job):
         yield test_module("suites.team.team_matrix", "--mysql")
         yield test_module("suites.execution.run_capacity", "--mysql")
         yield test_module("suites.integrations.tool_execution", "--mysql")
+        yield test_module("suites.knowledge.knowledge_sheet_import", "--mysql")
     elif job == "phase1":
         yield ["node", "tests/browser/support/browser_fixture_scope_test.cjs"]
+        yield test_module("suites.knowledge.knowledge_acceptance")
         for name, flags in [
             ("conversation", []), ("conversation_ui", []), ("quality", ["--browser"]),
             ("draft", ["--browser"]), ("draft_coverage", []), ("draft_order", []), ("operations", []),

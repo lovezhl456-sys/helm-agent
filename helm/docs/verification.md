@@ -116,17 +116,32 @@ sh helm/backend/deploy/function-runtime.sh
 
 ## 持续集成
 
-[GitHub Actions 配置](../../.github/workflows/helm-ci.yml)先检查公开输入、接口文档、构建清单和首装流程，再把测试拆为以下作业。推送、拉取请求及手动触发均可运行。镜像联测另由手动执行或标签触发。
+[GitHub Actions 配置](../../.github/workflows/helm-ci.yml)先检查公开输入、接口文档、构建清单和首装流程，再把测试拆为以下作业。推送、拉取请求及手动触发均可运行。镜像联测在推送到 `main`、推送标签或手动触发时运行，普通分支和拉取请求不构建镜像。
 
 | 作业 | 重点 |
 | --- | --- |
-| implementation | 静态引用、服务契约、写事务与事件、模型配置隔离、团队权限、资源目录 |
+| implementation | 静态引用、服务契约、写事务与事件、模型配置隔离、团队权限、资源目录、XLSX 导入 |
 | quality | 评测、修复、回归和风险策略 |
-| mysql | 独立数据库中的契约、容量、成员权限与质量路径 |
-| phase1 | 审批、会话顺序、证据保留、售后重试与资源检索 |
+| mysql | 独立数据库中的契约、容量、成员权限、质量路径与 XLSX 导入 |
+| phase1 | 审批、会话顺序、证据保留、售后重试、工作表原行号与本地语义检索 |
 | versions | 草稿、候选、恢复、审批与版本界面 |
 | product | 桌面操作、焦点、画布、权限和慢请求 |
 | native | macOS 下的 Jep 函数运行与联合测试 |
+| images | 核对前后端镜像提交、构建输入、组件两个地址的摘要、容器运行时和独立 MySQL 交接与重建 |
+
+[知识库 XLSX 回归](../backend/tests/suites/knowledge/knowledge_sheet_import.py)在两种临时库上分别运行。覆盖无缓存、过期缓存、有正确缓存的公式以及表头、共享公式、空行，检查拒绝后重启读回和纯值重试。桌面表单另测首次上传错误后重新选择文件。可单独运行以下命令，第二条需 Docker 和 MySQL 8.4 镜像。
+
+~~~sh
+(cd helm/backend && python3 -B -m tests.suites.knowledge.knowledge_sheet_import)
+(cd helm/backend && python3 -B -m tests.suites.knowledge.knowledge_sheet_import --mysql)
+~~~
+
+[切换编排测试](../deploy/tests/test_switch.py)用替身核对主入口、额外入口及受保护实验，覆盖停机前阻断、切换失败和回退失败。[网关跨版本测试](../backend/tests/suites/deploy/gateway_compat.py)在随机回环端口启动独立 Nginx，读取本仓历史提交 `9fa1705` 与 `8cfaeb7` 的网关配置和脚本，与当前版本双向配对。测试结束后关闭临时服务。公开输入作业在每次推送或 PR 时运行这两组检查。本地复现需要完整 Git 历史和 PATH 中可用的 nginx。
+
+~~~sh
+python3 -B -m unittest discover -s helm/deploy/tests -p test_switch.py
+(cd helm/backend && python3 -B -m tests.suites.deploy.gateway_compat)
+~~~
 
 镜像检查会构建测试镜像并启动独立组件，不发布到镜像仓库。查看作业结果时同时核对实际执行范围和跳过项。若需要验证旧版升级，请单独使用可信、兼容的历史服务包。下列入口只适用于尚未引入 API 输出命名空间的旧版，仓库不附带旧包。
 

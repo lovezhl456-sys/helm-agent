@@ -127,7 +127,7 @@ def catalog():
                 needs.append("browser")
             if name == "runtime_acceptance" and "proxy" in cmd:
                 needs.append("openssl")
-            if name == "phase1_resources" and job != "native":
+            if name in ("phase1_resources", "knowledge_acceptance") and job != "native":
                 needs.append("bge")
             if name == "check":
                 needs.extend(("node", "openssl"))

@@ -26,8 +26,7 @@ def main():
         if meta[kind]["revision"]!=revision:
             raise SystemExit(kind+" 镜像标签与测试版本不一致")
     files=release.inputs()
-    static={"/usr/share/nginx/html/"+key.removeprefix("helm/frontend/"):value
-            for key,value in files.items() if key.startswith("helm/frontend/")}
+    static=release.frontend_payload(files)
     release.verify(static,release.payload(images["frontend"],list(static)),"静态资源不一致 ")
     result=release.payload(images["backend"],["/app/model-ui-service.jar","/app/runtime-entry.py","/opt/knowledge/encode.py"])
     for path,source in [("/app/runtime-entry.py","helm/deploy/runtime-entry.py"),

@@ -1,22 +1,18 @@
 """知识库导入、编辑、混合检索、来源与故障验收，仅写隔离库。"""
 import argparse
 import base64
-import io
 import json
-import zipfile
 from pathlib import Path
+from tests.support.catalog.workbooks import workbook
 from tests.support.runtime_support import Runtime, ROOT, request_of
 
 
 def xlsx():
-    stream = io.BytesIO()
-    xmlns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
-    with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_DEFLATED) as z:
-        z.writestr("xl/workbook.xml", '<workbook '+xmlns+' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="规定" r:id="rId1"/></sheets></workbook>')
-        z.writestr("xl/_rels/workbook.xml.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>')
-        z.writestr("xl/sharedStrings.xml", '<sst '+xmlns+'><si><t>渠道</t></si><si><t>规则</t></si><si><t>银联</t></si></sst>')
-        z.writestr("xl/worksheets/sheet1.xml", '<worksheet '+xmlns+'><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row r="3"><c r="A3" t="s"><v>2</v></c><c r="B3" t="inlineStr"><is><t>原路退回</t></is></c></row></sheetData></worksheet>')
-    return {"filename":"渠道.xlsx","data":base64.b64encode(stream.getvalue()).decode()}
+    return workbook(
+        '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>'
+        '<row r="3"><c r="A3" t="s"><v>2</v></c><c r="B3" t="inlineStr"><is><t>原路退回</t></is></c></row>',
+        sheet="规定", filename="渠道.xlsx", shared="<si><t>渠道</t></si><si><t>规则</t></si><si><t>银联</t></si>",
+    )
 
 
 def verify(binary, unavailable=False):

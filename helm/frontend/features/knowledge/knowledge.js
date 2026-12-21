@@ -614,7 +614,8 @@
   };
   $("import-table").onclick=()=>{
     const {id,revision}=current; const picker=el("input");picker.type="file";picker.id="kb-file";picker.required=true;picker.accept=".csv,.xlsx";
-    const label=el("label","kb-field","选择 UTF-8 CSV 或 XLSX 首张工作表（最多 700 KB、500 行）");label.append(picker);
+    const label=el("label","kb-field","选择 UTF-8 CSV 或 XLSX 首张工作表（最多 700 KB、500 行）");
+    label.append(picker,el("small","kb-note","XLSX 请先重新计算，再将首张工作表中的公式粘贴为纯值。"));
     const mapping=el("div","kb-table-wrap"), sample=el("div","kb-table-wrap");let file, preview,ticket=0,prior;
     function mappedColumns(){
       const selection={};

@@ -67,6 +67,21 @@ def payload(image, paths):
     return output
 
 
+def frontend_files(files):
+    static = {path.removeprefix("helm/frontend/"): digest
+              for path, digest in files.items() if path.startswith("helm/frontend/")}
+    # 源码清单只列组件的当前地址，镜像和公共入口还要支持旧宿主使用的根地址。
+    if "shared/model/model-ui.js" in static:
+        current = static["shared/model/model-ui.js"]
+        if static.setdefault("model-ui.js", current) != current:
+            raise ValueError("嵌入组件的两个入口在清单中有冲突")
+    return static
+
+
+def frontend_payload(files):
+    return {"/usr/share/nginx/html/" + path: digest for path, digest in frontend_files(files).items()}
+
+
 def verify(expected, actual, message):
     delta = sorted(key for key in set(expected)|set(actual) if expected.get(key)!=actual.get(key))
     if delta:
@@ -163,8 +178,7 @@ def main():
                 names[role]=IMAGES[role]
     if args.build:
         build(names,revision)
-    static={"/usr/share/nginx/html/"+path.removeprefix("helm/frontend/"):sha
-            for path,sha in files.items() if path.startswith("helm/frontend/")}
+    static=frontend_payload(files)
     verify(static,payload(names["frontend"],list(static)),"前端镜像不符 ")
     backend=payload(names["backend"],["/app/model-ui-service.jar","/app/runtime-entry.py",
                       "/opt/knowledge/model/model.onnx","/opt/knowledge/model/tokenizer.json",

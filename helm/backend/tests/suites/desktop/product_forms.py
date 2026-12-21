@@ -12,6 +12,7 @@ from tests.support.mysql_support import temporary_mysql
 from tests.support.desktop.quality_browser_fixture import Hub
 from tests.support.quality.knowledge import asset
 from tests.support.identity import uid
+from tests.support.catalog.workbooks import formula_sample
 from tests.support.quality.quality_support import Lab
 from tests.support.team import Member, enable
 
@@ -55,6 +56,7 @@ def website(member, role, meta):
 
 def run(lab):
     meta = seed(lab)
+    meta["formulaWorkbook"] = formula_sample()
     owner = Member(lab.rt, enable(lab.rt))
     resources = {k: ["*"] for k in ("knowledge", "functions", "apis", "mcp", "models", "agents", "workflows")}
 

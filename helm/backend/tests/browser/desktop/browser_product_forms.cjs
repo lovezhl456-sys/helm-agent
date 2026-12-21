@@ -223,6 +223,15 @@ async function resources(page,m,tag) {
   assert.equal(await $("#kb-chunk-tags").inputValue(),"售后，退款");
   await page.keyboard.press("Escape");
   await $("#import-table").click();
+  // 公式拒绝后可原地更换文件，不应残留旧映射或误写切片。
+  const rejected=page.waitForResponse(r=>r.url().endsWith("/knowledge-bases/"+m.kb+"/preview"));
+  await $("#kb-file").setInputFiles({name:m.formulaWorkbook.filename,
+    mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer:Buffer.from(m.formulaWorkbook.data,"base64")});
+  assert.equal((await rejected).status(),422);
+  await $("#dialog-error").filter({hasText:/规则.*B2.*公式.*纯值/}).waitFor();
+  assert.equal(await $("#apply-dialog").isDisabled(),true);
+  assert.equal(await $("#kb-identity").count(),0);
   const file={name:tag+".csv",mimeType:"text/csv",buffer:Buffer.from("订单,说明,区域\n"+id+",七天内,东区\n")};
   await $("#kb-file").setInputFiles(file);
   await $("#kb-identity").waitFor();

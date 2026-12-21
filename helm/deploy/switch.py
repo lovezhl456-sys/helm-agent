@@ -99,18 +99,19 @@ def get(port,path):
 
 def ready(ports):
     for port in ports:
-        command(sys.executable,"-B","deploy/wait-ready.py","--port",str(port),"--role","serving","--timeout","75")
+        try:
+            command(sys.executable,"-B","deploy/wait-ready.py","--port",str(port),"--role","serving","--timeout","75")
+        except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+            raise ValueError(f"入口端口 {port} 未就绪") from exc
 
 
 def verify_port(port,manifest):
-    count=0
-    for path,expected in manifest["inputs"].items():
-        if path.startswith("helm/frontend/"):
-            url="/practice/model-ui/"+quote(path.removeprefix("helm/frontend/"))
-            require(hashlib.sha256(get(port,url)).hexdigest()==expected,"静态资源与清单不同 "+path)
-            count+=1
-    require(count>0,"缺少前端清单")
-    print("端口",port,"已核对静态资源",count,flush=True)
+    files = release.frontend_files(manifest["inputs"])
+    require(files, "缺少前端清单")
+    for path, expected in files.items():
+        url = "/practice/model-ui/" + quote(path)
+        require(hashlib.sha256(get(port, url)).hexdigest() == expected, "静态资源与清单不同 " + path)
+    print("端口", port, "已核对静态资源", len(files), flush=True)
 
 
 def check_images(manifest,database):
@@ -137,9 +138,24 @@ def preserve(port,experiment,bps):
     if not experiment:
         return {}
     detail=json.loads(get(port,"/api/model-ui/v1/quality/experiments/"+experiment))
+    require(isinstance(detail, dict) and detail.get("id") == experiment, "返回的实验编号与预期不一致")
     require(detail["status"]=="active" and detail["activeBps"]==bps,"指定实验比例或状态与预期不一致")
     return {k:detail[k] for k in ("id","agentId","status","activeBps","currentStageId","routingMode","epoch",
                 "baselineReleaseId","candidateReleaseId","policyRevision","revision","sourceRevision")}
+
+
+def verify_entries(ports, manifest, options, stage, frozen=None):
+    """预检建立所有入口一致的实验快照，切换和恢复后逐口对照原快照。"""
+    for port in ports:
+        try:
+            verify_port(port, manifest)
+            snapshot = preserve(port, options.experiment, options.bps)
+            if frozen is None:
+                frozen = snapshot
+            require(snapshot == frozen, "实验版本或分流配置与首个入口的预检结果不一致")
+        except (KeyError, ValueError, OSError, http.client.HTTPException) as exc:
+            raise ValueError(f"{stage}端口 {port} 核对失败，{exc}") from exc
+    return frozen
 
 
 def switch(private,options):
@@ -165,10 +181,12 @@ def switch(private,options):
     database=before_stop()
     check_images(previous,database)
     port=int(env["HELM_PORT"])
-    ports=list(dict.fromkeys([port,options.entry_port or port]))
+    ports = [port]
+    if options.entry_port is not None and options.entry_port != port:
+        ports.append(options.entry_port)
+    require(all(1 <= value <= 65535 for value in ports), "入口端口须为 1 到 65535")
     ready(ports)
-    verify_port(ports[-1],previous)
-    frozen=preserve(ports[-1],options.experiment,options.bps)
+    frozen = verify_entries(ports, previous, options, "预检")
     queues()
     rev=target["sourceCommit"]
     print("已核对原应用、数据库、入口与目标提交",rev,flush=True)
@@ -194,8 +212,7 @@ def switch(private,options):
                 break
             time.sleep(1)
         check_images(target,database)
-        verify_port(ports[-1],target)
-        require(frozen==preserve(ports[-1],options.experiment,options.bps),"实验版本或分流配置发生变化")
+        verify_entries(ports, target, options, "切换后", frozen)
         require(original==profile.read_bytes() and old==(private/"release.json").read_bytes(),"发布记录被并行修改")
         atomic(private/"release.json",manifest)
         try:
@@ -210,7 +227,7 @@ def switch(private,options):
         unlocked()
         compose("up","--no-build","-d")
         ready(ports)
-        verify_port(ports[-1],previous)
+        verify_entries(ports, previous, options, "恢复后", frozen)
         print("旧应用入口已恢复",file=sys.stderr)
         raise
     print(json.dumps(dict(commit=rev,images=target["tags"],readyMs=ready_ms,

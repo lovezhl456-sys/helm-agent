@@ -53,7 +53,7 @@ flowchart LR
 
 ## 前端资源如何解析
 
-每个 HTML 入口都留在 [frontend](../frontend/) 的根目录，原有 URL 和书签可以继续使用。页面装配所需的脚本与样式，保持执行顺序。脚本里通过 DOM 写入的链接和 `fetch` 的相对地址通常从当前页面解析，动态 `import()` 从发起导入的脚本解析，样式中的 `url()` 从 CSS 所在目录解析。三者随文件迁移的改法不同。独立嵌入组件 [model-ui.js](../frontend/shared/model/model-ui.js) 保留为单独入口。通过 [Nginx 网关](../deploy/gateway.conf) 访问原地址 `/practice/model-ui/model-ui.js` 和新路径会收到同一份脚本。
+每个 HTML 入口都留在 [frontend](../frontend/) 的根目录，原有 URL 和书签可以继续使用。页面装配所需的脚本与样式，保持执行顺序。脚本里通过 DOM 写入的链接和 `fetch` 的相对地址通常从当前页面解析，动态 `import()` 从发起导入的脚本解析，样式中的 `url()` 从 CSS 所在目录解析。三者随文件迁移的改法不同。独立嵌入组件 [model-ui.js](../frontend/shared/model/model-ui.js) 保留为单独入口。前端镜像在根目录创建同一文件的硬链接，保留旧网关的加载方式。新网关优先读取当前路径，仅在组件返回 404 时回退到旧镜像的根路径。通过 [Nginx 网关](../deploy/gateway.conf) 访问原地址 `/practice/model-ui/model-ui.js` 和新路径会收到同一份脚本。
 
 共享画布只负责绘制和交互基础行为。控件由编辑页负责装配，日志页复用画布时保持只读。工具执行规则的[独立编辑器](../frontend/features/tool-rules/)随画布按顺序加载。页面专用的选择器留在页面目录，共享 API 模块只处理请求和结果。
 

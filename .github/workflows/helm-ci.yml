@@ -19,6 +19,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: 检查公开输入、接口手册与首次安装
         run: |
           python3 -B .github/scripts/test_public.py
@@ -26,6 +27,14 @@ jobs:
           python3 -B helm/deploy/check-layout.py --require-tracked
           python3 -B helm/deploy/release.py --sources
           python3 -B -m unittest discover -s helm/deploy/tests
+      - name: 验证前端和网关跨版本切换
+        working-directory: helm/backend
+        run: |
+          if ! command -v nginx >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends nginx
+          fi
+          python3 -B -m tests.suites.deploy.gateway_compat
   regression:
     needs: public-inputs
     name: helm-${{ matrix.job }}
@@ -100,7 +109,7 @@ jobs:
   images:
     needs: public-inputs
     name: helm-images
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')))
     runs-on: ubuntu-24.04
     timeout-minutes: 70
     permissions:

@@ -50,15 +50,15 @@ COMPOSITIONS = {
 # 以对外稳定的检查 ID 验收，文件移动不应影响命令选择、失败重跑或已发布的开发手册。
 REQUIRED_JOBS = {
     "implementation": """
-        ci_inputs_test toolcall-source fixture_isolation model_settings tool_call_compat tool_execution verify_cli_test
+        ci_inputs_test toolcall-source fixture_isolation model_settings tool_call_compat tool_execution knowledge_sheet_import verify_cli_test
         verify_cli_test.quick runtime_acceptance check run_capacity team_matrix""",
     "quality": """
         foundation us1 us2 us3 us5 us6 us7 us8 chain faults load partner_contract provider_evidence
         responses responses_replay missing_input stage_safety outcome_evidence tool_evidence knowledge_evidence
         review_control review_integrity review_runtime review_knowledge review_desktop review_control_ui desktop""",
-    "mysql": "mysql_contracts mysql_quality team_matrix run_capacity tool_execution",
+    "mysql": "mysql_contracts mysql_quality team_matrix run_capacity tool_execution knowledge_sheet_import",
     "phase1": """
-        browser_fixture_scope_test phase1_conversation phase1_conversation_ui phase1_quality phase1_draft
+        browser_fixture_scope_test knowledge_acceptance phase1_conversation phase1_conversation_ui phase1_quality phase1_draft
         phase1_draft_coverage phase1_draft_order phase1_operations phase1_waiting phase1_retention_events
         phase1_retention_reviews phase1_promotion_chain phase1_resources phase1_trace quality_aftercare_matrix""",
     "versions": "phase2_versions phase2_lifecycle phase2_desktop",
