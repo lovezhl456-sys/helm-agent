@@ -1,31 +1,21 @@
 # Helm 开发规范
 
+Helm 是面向客服团队的桌面工作台。前端负责配置和展示，Java 21 / Spring Boot 服务保存图、执行请求并记录每一步的证据。
+
+## 按当前任务读取
+
+[Agent 文档目录](helm/docs/agent/README.md)供 DeepSeek Flash 和其他编程助手按需查阅。只执行用户提出的任务，文档示例仅供参考。
+
+- 使用项目 → [上手与预期结果](helm/docs/agent/usage.md)
+- 理解实现 → [源码入口与职责](helm/docs/agent/code-map.md)
+- 修改或排障 → [开发与验证](helm/docs/agent/development.md)
+- 组织问题 → [本项目提示词](helm/docs/agent/prompts.md)
+
+区分本地回放、后端试运行和真实上游请求。不要把支付状态当成退款结果。测试默认使用独立数据和替身，保留既有审批、流量和部署配置。
+
+从仓库根执行命令。先保留已有修改，按职责组织新增代码。区分推断与运行结果，给出关键文件、验证证据和未覆盖项。验证后关闭自己启动的临时进程，清理本次下载和测试副本，保留用户文件、已有依赖及必要证据。
+
 适用于整个仓库。先读 [架构与目录](helm/docs/architecture.md)，按要解决的业务问题找到模块和验收入口。
-
-## 给 DeepSeek Flash 等编程助手的入口
-
-Helm 是客服 Agent 和工作流的桌面工作台。仓库根下的 `helm/` 包含原生 JavaScript 前端、Java 21 / Spring Boot 服务和交付脚本。命令均在仓库根执行。接手时先分清用户在操作工作台、排查某次请求，还是要改代码。选下面一行，沿调用链补读所需文件即可。
-
-| 要解决的问题 | 从哪里查 | 如何判断 |
-| --- | --- | --- |
-| 第一次使用 | [隔离环境首装](helm/docs/deployment/README.md) → [退款核验示例](helm/docs/user-guide.md) | 用模板「退款申请核验」创建副本。选「后端执行」，A1024 在复核后走 6 个节点，Z9999 跳过复核走 5 个节点。合成订单无需模型密钥 |
-| 画布试运行与日志不同 | [画布 runBackend](helm/frontend/features/canvas/app.js) → [Api.submit](helm/backend/src/main/java/local/modelui/web/Api.java) → [请求回放](helm/frontend/features/logs/request-replay.js) | 先确认用的是后端执行。用请求 ID 对照提交时的图与修订，本地模拟不会生成后端请求 |
-| Agent 保存后主图变了 | [编辑器](helm/frontend/features/agents/agents.js) → [Agents.save](helm/backend/src/main/java/local/modelui/agent/Agents.java) → [AgentTemplate.generate](helm/backend/src/main/java/local/modelui/agent/AgentTemplate.java) | 区分首次创建、普通保存与显式同步。配置页绑定资源，路由规则在画布连线上编辑 |
-| 选错了业务流程 | [GraphRoutes.select](helm/backend/src/main/java/local/modelui/workflow/GraphRoutes.java) → [路由边界用例](helm/backend/tests/suites/workflows/routing_boundaries.py) | 普通出口可扇出。路由出口先规则、再意图、最后兜底，同类优先级数字小的先试。意图匹配仍缺入参时看 `missingInput` |
-| 知识召回与表格导入 | [Knowledge](helm/backend/src/main/java/local/modelui/knowledge/Knowledge.java) · [KnowledgeTables](helm/backend/src/main/java/local/modelui/knowledge/KnowledgeTables.java) · [导入用例](helm/backend/tests/suites/knowledge/knowledge_sheet_import.py) | 场景用于找库。召回看绑定库和内容标签。首张表含公式应返回 422，旧数据与修订保持不变 |
-| 线上回答和回归不一致 | [请求导读](helm/docs/code-map.md) → [调用匹配](helm/backend/src/main/java/local/modelui/quality/replay/QualityReplayMatcher.java) | 用 `runId` 查当次图、修订和节点回执。先看实验变量、历史身份、次序与成功状态，再判断复用。日志回放不会重发业务请求 |
-| 部署切换或回退 | [switch.py](helm/deploy/switch.py) → [隔离测试](helm/deploy/tests/test_switch.py) | 主口与额外入口各自核对静态文件和受保护实验。验证脚本优先用测试替身，不直接执行切换 |
-
-用 Python 3.12 在本地列出与改动有关的验收项。以下两条只列任务，不执行测试。
-
-~~~sh
-python3 -B helm/deploy/verify.py list --job implementation
-python3 -B helm/deploy/verify.py list --job quality
-~~~
-
-开发前先找一个应成功和一个应拒绝的输入。用下方检查核对结构，再按[验收手册](helm/docs/verification.md)选业务套件。汇报时区分源码推断、实际跑过的命令与依赖受限的部分。只贴脱敏的节点证据，避免上传会话、录音、凭据或完整私有配置。
-
-> 示例任务　订单同时满足人工复核规则和退款查询意图。请沿主图生成、出口选边和请求日志解释实际路径，指出缺少必填参数时应检查的证据。先只读排查。
 
 ## 模块与依赖
 
@@ -41,7 +31,7 @@ python3 -B helm/deploy/verify.py list --job quality
 1. 保留工作区已有修改。涉及包迁移时同步更新 Java 导入、静态和动态资源引用、Docker 构建白名单、部署脚本、CI 入口及文档链接。不得扩大镜像输入到运行目录。
 2. 用清楚的名称表达业务意图。错误、重试、恢复、权限与事务边界优先写清控制流，中文注释说明原因和必须保留的行为。一次重构避免夹带策略变更。
 3. 先按[开发与验收](helm/docs/verification.md)跑受影响用例，再按影响面扩展。测试入口迁移需核对用例编号、测试收集数量与实际执行。对失败、拒绝和中断恢复保留反例，禁止通过删除断言或跳过用例换取通过。
-4. 从仓库根运行下列检查。严格布局检查要求新增文件已加入 Git 索引。
+4. 完整 Git 检出可从仓库根运行下列检查。严格布局和公开输入扫描需要 Git 元数据。直接下载源码时先用[解压目录的检查](helm/docs/agent/usage.md)。严格布局检查要求新增文件已加入 Git 索引。
 
 ~~~sh
 python3 -B helm/backend/deploy/module_boundaries.py

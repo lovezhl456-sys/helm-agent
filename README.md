@@ -4,7 +4,9 @@ Helm 是一个面向客服团队的桌面工作台。用画布编排查单、知
 
 [项目说明书](helm/README.md) · [用户手册](helm/docs/user-guide.md) · [Docker 部署](helm/docs/deployment/README.md) · [模块架构](helm/docs/architecture.md) · [代码导读](helm/docs/code-map.md) · [开发与验收](helm/docs/verification.md) · [安全说明](SECURITY.md)
 
-给 DeepSeek Flash 等编程助手的[项目指南](AGENTS.md) · 可先问「同一请求既满足规则又命中意图，实际走哪条边？请沿代码和用例解释。」
+[Agent 文档](helm/docs/agent/README.md) · [项目约定](AGENTS.md) · [可直接使用的提示词](helm/docs/agent/prompts.md)
+
+在编程工具中打开项目根目录，使用 DeepSeek Flash 等模型时，先让助手读取 `AGENTS.md`。用两张样例订单理解工作流，或沿请求 ID 查清 Agent 为什么走了这条边。
 
 ## 从一次退款咨询开始
 
