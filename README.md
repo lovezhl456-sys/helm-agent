@@ -4,6 +4,8 @@ Helm 是一个面向客服团队的桌面工作台。用画布编排查单、知
 
 [项目说明书](helm/README.md) · [用户手册](helm/docs/user-guide.md) · [Docker 部署](helm/docs/deployment/README.md) · [模块架构](helm/docs/architecture.md) · [代码导读](helm/docs/code-map.md) · [开发与验收](helm/docs/verification.md) · [安全说明](SECURITY.md)
 
+给 DeepSeek Flash 等编程助手的[项目指南](AGENTS.md) · 可先问「同一请求既满足规则又命中意图，实际走哪条边？请沿代码和用例解释。」
+
 ## 从一次退款咨询开始
 
 顾客问「订单已付款，退款到账了吗？」如果查单接口只返回支付状态，客服还缺少判断退款到账的证据。可以在 Helm 里沿着这条请求解决三个问题。

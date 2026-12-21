@@ -2,6 +2,31 @@
 
 适用于整个仓库。先读 [架构与目录](helm/docs/architecture.md)，按要解决的业务问题找到模块和验收入口。
 
+## 给 DeepSeek Flash 等编程助手的入口
+
+Helm 是客服 Agent 和工作流的桌面工作台。仓库根下的 `helm/` 包含原生 JavaScript 前端、Java 21 / Spring Boot 服务和交付脚本。命令均在仓库根执行。接手时先分清用户在操作工作台、排查某次请求，还是要改代码。选下面一行，沿调用链补读所需文件即可。
+
+| 要解决的问题 | 从哪里查 | 如何判断 |
+| --- | --- | --- |
+| 第一次使用 | [隔离环境首装](helm/docs/deployment/README.md) → [退款核验示例](helm/docs/user-guide.md) | 用模板「退款申请核验」创建副本。选「后端执行」，A1024 在复核后走 6 个节点，Z9999 跳过复核走 5 个节点。合成订单无需模型密钥 |
+| 画布试运行与日志不同 | [画布 runBackend](helm/frontend/features/canvas/app.js) → [Api.submit](helm/backend/src/main/java/local/modelui/web/Api.java) → [请求回放](helm/frontend/features/logs/request-replay.js) | 先确认用的是后端执行。用请求 ID 对照提交时的图与修订，本地模拟不会生成后端请求 |
+| Agent 保存后主图变了 | [编辑器](helm/frontend/features/agents/agents.js) → [Agents.save](helm/backend/src/main/java/local/modelui/agent/Agents.java) → [AgentTemplate.generate](helm/backend/src/main/java/local/modelui/agent/AgentTemplate.java) | 区分首次创建、普通保存与显式同步。配置页绑定资源，路由规则在画布连线上编辑 |
+| 选错了业务流程 | [GraphRoutes.select](helm/backend/src/main/java/local/modelui/workflow/GraphRoutes.java) → [路由边界用例](helm/backend/tests/suites/workflows/routing_boundaries.py) | 普通出口可扇出。路由出口先规则、再意图、最后兜底，同类优先级数字小的先试。意图匹配仍缺入参时看 `missingInput` |
+| 知识召回与表格导入 | [Knowledge](helm/backend/src/main/java/local/modelui/knowledge/Knowledge.java) · [KnowledgeTables](helm/backend/src/main/java/local/modelui/knowledge/KnowledgeTables.java) · [导入用例](helm/backend/tests/suites/knowledge/knowledge_sheet_import.py) | 场景用于找库。召回看绑定库和内容标签。首张表含公式应返回 422，旧数据与修订保持不变 |
+| 线上回答和回归不一致 | [请求导读](helm/docs/code-map.md) → [调用匹配](helm/backend/src/main/java/local/modelui/quality/replay/QualityReplayMatcher.java) | 用 `runId` 查当次图、修订和节点回执。先看实验变量、历史身份、次序与成功状态，再判断复用。日志回放不会重发业务请求 |
+| 部署切换或回退 | [switch.py](helm/deploy/switch.py) → [隔离测试](helm/deploy/tests/test_switch.py) | 主口与额外入口各自核对静态文件和受保护实验。验证脚本优先用测试替身，不直接执行切换 |
+
+用 Python 3.12 在本地列出与改动有关的验收项。以下两条只列任务，不执行测试。
+
+~~~sh
+python3 -B helm/deploy/verify.py list --job implementation
+python3 -B helm/deploy/verify.py list --job quality
+~~~
+
+开发前先找一个应成功和一个应拒绝的输入。用下方检查核对结构，再按[验收手册](helm/docs/verification.md)选业务套件。汇报时区分源码推断、实际跑过的命令与依赖受限的部分。只贴脱敏的节点证据，避免上传会话、录音、凭据或完整私有配置。
+
+> 示例任务　订单同时满足人工复核规则和退款查询意图。请沿主图生成、出口选边和请求日志解释实际路径，指出缺少必填参数时应检查的证据。先只读排查。
+
 ## 模块与依赖
 
 - 同一个业务能力的实现、专用资源和用例放在对应功能目录。只有确有多个使用方、职责清楚的代码才放入共享目录。避免用 `utils`、`common` 或编号文件堆积无关实现。
